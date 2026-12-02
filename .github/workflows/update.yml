@@ -3,8 +3,7 @@
 name: Update screen
 
 on:
-  schedule:
-    - cron: "17 13 * * 2"      # Tuesdays 13:17 UTC (6:17am Mountain)
+  # Scheduled by the github-job-scheduler Cloudflare Worker (workflow_dispatch), not GitHub cron.
   workflow_dispatch:            # adds a "Run workflow" button in the Actions tab
 
 permissions:
