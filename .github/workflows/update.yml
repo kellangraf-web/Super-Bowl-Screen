@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write               # lets the job push the updated CSVs
 
+concurrency:
+  group: ${{ github.workflow }} # one copy of this job at a time
+  cancel-in-progress: false     # a second run waits instead of being cancelled
+
 jobs:
   update:
     runs-on: ubuntu-latest
