@@ -30,8 +30,8 @@ FILTERS = {
     ],
     "full": [
         ("win_pct",       "Win %",                             True, 12),
-        ("market_rating", "Vegas rating (from point spreads)", True, 16),   # top half
-        ("prev_pd",       "Last season's point diff / game",   True, 20),
+        ("market_rating", "Vegas rating (from point spreads)", True, 15),
+        ("prev_pd",       "Last season's point diff / game",   True, 18),
         ("ypp_diff",      "Yards per play differential",       True, 20),
         ("adj_net_epa",   "Net EPA/play, opponent-adjusted",   True, 18),  # strength of schedule
     ],

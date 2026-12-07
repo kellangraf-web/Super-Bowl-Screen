@@ -163,10 +163,6 @@
   </header>
 
   <div class="controls">
-    <div class="seg" role="group" aria-label="Checkpoint">
-      <button type="button" data-cp="wk10">After Week 10</button>
-      <button type="button" data-cp="full">After regular season</button>
-    </div>
     <label class="inline">Season <select id="season"></select></label>
     <button class="btn" id="resetBtn" type="button">Reset filters</button>
   </div>
@@ -182,7 +178,8 @@
    Everything below recomputes live from `state` whenever a control changes.
    ===================================================================== */
 
-const state = { cp: "wk10", season: null, filters: [], x: "net_epa", y: "win_pct", sort: null };
+const state = { cp: "full",   // only checkpoint shown: after the regular season
+                season: null, filters: [], x: "net_epa", y: "win_pct", sort: null };
 let DATA, METRICS, MBYKEY, ROWS, CHAMPS, LAST_CHAMP_SEASON, CURRENT;
 
 /* ---------- formatting ---------- */
@@ -330,11 +327,6 @@ function buildShell() {
 }
 
 function wireControls() {
-  d3.selectAll(".seg button").on("click", function () {
-    state.cp = this.dataset.cp;
-    state.filters = structuredClone(DATA.defaults[state.cp]);   // each checkpoint has its own defaults
-    render();
-  });
   d3.select("#season").on("change", function () { state.season = +this.value; render(); });
   d3.select("#resetBtn").on("click", () => { state.filters = structuredClone(DATA.defaults[state.cp]); render(); });
   d3.select("#xSel").on("change", function () { state.x = this.value; drawScatter(); });
@@ -358,7 +350,6 @@ function wireControls() {
 
 /* ---------- render everything ---------- */
 function render() {
-  d3.selectAll(".seg button").attr("aria-pressed", function () { return this.dataset.cp === state.cp; });
   d3.select("#season").property("value", state.season);
   const games = d3.max(seasonRows(CURRENT), d => d.games);
   d3.select("#subtitle").text(
