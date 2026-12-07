@@ -5,8 +5,9 @@ Super Bowl contender screen — static rank cutoffs with a buffer.
 Rule of thumb behind each filter: "every Super Bowl champion since 2002 ranked
 top X in this stat." Each cutoff is set at least 2 spots looser than the worst
 champion, so a slightly unusual future champ still gets through.
-A contender must pass EVERY filter. The cutoffs never change on their own;
-edit FILTERS to change them.
+A contender must pass EVERY filter AND be a playoff team (final seed; current
+playoff position while the season is in progress). The cutoffs never change on
+their own; edit FILTERS to change them.
 
 Run:  python screen.py
 """
@@ -17,6 +18,8 @@ import polars as pl
 ROOT = Path(__file__).parent
 DATA = ROOT / "data"
 OUT = ROOT / "output"
+STANDINGS_URL = "https://raw.githubusercontent.com/nflverse/nfldata/master/data/standings.csv"
+OLD_CODES = {"OAK": "LV", "SD": "LAC", "STL": "LA"}   # standings use old codes; our data uses current ones
 
 # ---------------- the static filters ----------------
 # (column, label, higher_is_better, must rank top X)
@@ -56,10 +59,19 @@ def load() -> pl.DataFrame:
     ])
 
 
+def seeds() -> pl.DataFrame:
+    """Playoff seed per season/team from nflverse standings (null = missed the playoffs).
+    For the season in progress this is the team's current playoff position."""
+    return (pl.read_csv(STANDINGS_URL)
+            .with_columns(pl.col("team").replace(OLD_CODES))
+            .select("season", "team", pl.col("seed").cast(pl.Int32)))
+
+
 def screen(cp_df: pl.DataFrame, cp: str) -> pl.DataFrame:
-    """Pass/fail per filter, number failed, and overall contender flag."""
+    """Pass/fail per filter (plus the playoff requirement), number failed, and contender flag."""
     oks = [(pl.col(f"rk_{c}") <= top).alias(f"ok_{c}") for c, _, _, top in FILTERS[cp]]
-    names = [f"ok_{c}" for c, *_ in FILTERS[cp]]
+    oks.append(pl.col("seed").is_not_null().alias("ok_playoff"))       # must be a playoff team
+    names = [f"ok_{c}" for c, *_ in FILTERS[cp]] + ["ok_playoff"]
     return cp_df.with_columns(oks).with_columns(
         pl.sum_horizontal([(~pl.col(n)).cast(pl.Int32) for n in names]).alias("fails"),
         pl.all_horizontal(names).alias("contender"),
@@ -68,13 +80,13 @@ def screen(cp_df: pl.DataFrame, cp: str) -> pl.DataFrame:
 
 def main():
     OUT.mkdir(exist_ok=True)
-    df = load()
+    df = load().join(seeds(), on=["season", "team"], how="left")
     current = df["season"].max()
     champs = pl.read_csv(DATA / "champions.csv").filter(pl.col("season").is_between(df["season"].min(), current))
     live = current not in champs["season"].to_list()
 
     md = [f"# Super Bowl Contender Screen — {current} season\n",
-          "Static cutoffs. A contender must pass **every** filter. "
+          "Static cutoffs. A contender must be a **playoff team** and pass **every** filter. "
           "Buffer = how many spots looser the cutoff is than the worst past champion.\n"]
 
     for cp, title in [("wk10", "After Week 10"), ("full", "After the regular season")]:
@@ -103,7 +115,7 @@ def main():
             md.append(f"**{current} contenders** (through {games} games{note}): **{', '.join(ins) or 'none'}**\n")
             bub = []
             for r in now.filter(pl.col("fails") == 1).iter_rows(named=True):
-                miss = next(l for c, l, *_ in FILTERS[cp] if not r[f"ok_{c}"])
+                miss = "Missed playoffs" if not r["ok_playoff"] else next(l for c, l, *_ in FILTERS[cp] if not r[f"ok_{c}"])
                 bub.append(f"{r['team']} ({miss.lower()})")
             if bub:
                 md.append("On the bubble (miss one filter): " + ", ".join(bub) + "\n")

@@ -275,7 +275,11 @@ d3.json("data.json").then(raw => {
 
 /* ---------- core logic ---------- */
 const seasonRows = (season, cp = state.cp) => ROWS.filter(d => d.season === season && d.cp === cp);
-const passes = d => state.filters.every(f => d.r[f.key] <= f.top);
+// Playoff team = has a seed (final, or current while the season is live). Always required.
+const seedOf = d => (DATA.seeds?.[d.season] || {})[d.team] ?? null;
+const sbInPlayoffs = d => seedOf(d) != null;
+const passes = d => sbInPlayoffs(d) && state.filters.every(f => d.r[f.key] <= f.top);
+const missCount = d => (sbInPlayoffs(d) ? 0 : 1) + failedFilters(d).length;
 const failedFilters = d => state.filters.filter(f => d.r[f.key] > f.top);
 
 // Backtest every completed season with the CURRENT filters
@@ -308,7 +312,7 @@ function buildShell() {
     <div class="grid">
       <aside class="card" aria-labelledby="fhead">
         <h2 id="fhead">Filters</h2>
-        <p class="hint">A team must be top&nbsp;X in <b>every</b> filter. Drag to tighten or loosen; the backtest updates live.</p>
+        <p class="hint">A team must <b>make the playoffs</b> (fixed rule) and be top&nbsp;X in <b>every</b> filter. Drag to tighten or loosen; the backtest updates live.</p>
         <div id="filters"></div>
         <div class="add">
           <select id="addSel" aria-label="Add a filter"></select>
@@ -443,7 +447,8 @@ function drawKpis() {
   const champ = rows.find(d => d.team === CHAMPS[state.season]);
   let third;
   if (champ) {
-    const ok = passes(champ), why = failedFilters(champ).map(f => MBYKEY[f.key].label.toLowerCase());
+    const ok = passes(champ), why = [...(sbInPlayoffs(champ) ? [] : ["missed playoffs"]),
+                                     ...failedFilters(champ).map(f => MBYKEY[f.key].label.toLowerCase())];
     third = `<div class="label">${state.season} champion</div>
       <div class="value">${champ.team}</div>
       <div class="note"><span class="status ${ok ? "good" : "bad"}">${ok ? "✓ Passed the screen" : "✕ Cut"}</span>
@@ -615,6 +620,7 @@ function teamTip(d) {
   const keys = [...new Set([state.x, state.y, ...state.filters.map(f => f.key)])];
   return `<div class="t">${d.team} · ${d.season}${champ ? " · ★ champion" : ""}</div>
     <div class="row">Screen <b class="status ${ok ? "good" : "bad"}">${ok ? "✓ contender" : "✕ out"}</b></div>
+    <div class="row">Playoff seed <b>${sbInPlayoffs(d) ? "#" + seedOf(d) : "missed"}</b></div>
     ${keys.map(k => `<div class="row">${MBYKEY[k].label} <b>${fmt(k, d.v[k])} · ${ord(d.r[k])}</b></div>`).join("")}`;
 }
 
@@ -627,13 +633,14 @@ function drawTable() {
   const sortKey = state.sort;
   rows.sort((a, b) => sortKey
     ? a.r[sortKey] - b.r[sortKey]
-    : (passes(b) - passes(a)) || (failedFilters(a).length - failedFilters(b).length) || (a.r.win_pct - b.r.win_pct));
+    : (passes(b) - passes(a)) || (missCount(a) - missCount(b)) || (a.r.win_pct - b.r.win_pct));
 
   const tbl = d3.select("#table"); tbl.selectAll("*").remove();
   const t = tbl.append("table");
   const hr = t.append("thead").append("tr");
   hr.append("th").text("Team").classed("sorted", !sortKey).on("click", () => { state.sort = null; drawTable(); });
   hr.append("th").text("Misses");
+  hr.append("th").html(`Seed<span class="tip">must make playoffs</span>`);
   cols.forEach(f => hr.append("th").classed("sorted", sortKey === f.key)
     .html(`${MBYKEY[f.key].label}<span class="tip">top ${f.top}</span>`)
     .on("click", () => { state.sort = f.key; drawTable(); }));
@@ -645,14 +652,15 @@ function drawTable() {
   rows.forEach(d => {
     const ok = passes(d);
     if (!sortKey && !ok && !addedSep) {        // divider between contenders and the rest
-      body.append("tr").attr("class", "sep").append("td").attr("colspan", cols.length + 3).text("Screened out");
+      body.append("tr").attr("class", "sep").append("td").attr("colspan", cols.length + 4).text("Screened out");
       addedSep = true;
     }
     const tr = body.append("tr").classed("contender", ok)
       .on("mousemove", e => showTip(e, teamTip(d))).on("mouseleave", hideTip);
     const td = tr.append("td").attr("class", "team").text(d.team);
     if (d.team === champ) td.append("span").attr("class", "champ-tag").text("★ Champ");
-    tr.append("td").text(ok ? "—" : failedFilters(d).length);
+    tr.append("td").text(ok ? "—" : missCount(d));
+    tr.append("td").attr("class", "cell " + (sbInPlayoffs(d) ? "ok" : "bad")).text(sbInPlayoffs(d) ? "#" + seedOf(d) : "✕ out");
     cols.forEach(f => {
       const pass = d.r[f.key] <= f.top;
       tr.append("td").attr("class", "cell " + (pass ? "ok" : "bad"))

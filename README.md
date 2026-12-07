@@ -11,6 +11,8 @@ The cutoffs are fixed and don't recalculate. It runs **after Week 10** and
 
 ## The filters
 
+**Every contender must be a playoff team** (final seed; current playoff position while the season is live), plus the filters below.
+
 **After Week 10**
 
 | Filter | Must be | Worst champ | Buffer |
