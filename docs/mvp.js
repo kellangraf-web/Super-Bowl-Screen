@@ -96,29 +96,22 @@ function mvpBacktest() {
   }
   return out;
 }
-// Worst rank any QB MVP had in a category (sets the "buffer" note)
-function worstMvp(key) {
-  let w = null;
-  for (const r of MV.qbs) if (isMvp(r.season, r.player_id) && r[key] != null && (!w || r[key] > w[key])) w = r;
-  return w;
-}
 
 function buildMvpShell() {
   const app = document.getElementById("mvpApp"); app.className = "";
   app.innerHTML = `
-    <div class="grid">
-      <aside class="card" aria-labelledby="mfhead">
-        <label class="inline" style="color:var(--text-primary);font-weight:600;margin-bottom:12px">
-          <input type="checkbox" id="playoffReq" checked> Must be a playoff team (QBs and RBs)</label>
-        <h2 id="mfhead">QB cutoffs</h2>
-        <p class="hint">A QB must be inside <b>every</b> cutoff. Drag to tighten or loosen; the backtest updates live.</p>
-        <div id="mvpFilters"></div>
-        <h2 style="margin-top:16px">RB Watch</h2>
-        <p class="hint">A back is on the watch if he passes <b>Path A or the AP path</b> (all of that path's thresholds).
-          In the live season, scrimmage totals are projected to a 17-game pace.</p>
-        <div id="rbFilters"></div>
-      </aside>
-      <div class="stack">
+    <div class="stack">
+        <section class="card rules" aria-labelledby="rulehead">
+          <h2 id="rulehead">How the screen works</h2>
+          <ul>
+            <li><b>Everyone:</b> team must make the playoffs (final seed; current playoff position during the season).</li>
+            <li><b>QB candidate (all four):</b> team win % top 5 · total yards top 10 · total TDs top 5 (pass + rush + rec, ranked among all players) · passer rating top 10 among qualified passers.</li>
+            <li><b>#1-seed leniency:</b> a #1 seed may miss one QB cutoff by up to 5 ranks.</li>
+            <li><b>RB Watch, Path A:</b> 1st in rushing yards · team win % top 5 · more than 25 scrimmage TDs · more than 1,900 scrimmage yards.</li>
+            <li><b>RB Watch, AP path:</b> 1st in rushing yards · more than 40% of team offensive yards · more than 1,900 scrimmage yards · total TDs top 5 among non-QBs.</li>
+            <li><b>Live season:</b> season-to-date ranks; RB scrimmage totals use a 17-game pace.</li>
+          </ul>
+        </section>
         <div class="kpis" id="mvpKpis"></div>
         <section class="card" aria-labelledby="myhead">
           <h2 id="myhead">Year by year: every candidate</h2>
@@ -151,7 +144,6 @@ function buildMvpShell() {
             <span><i class="sw" style="background:var(--out)"></i>RB won MVP</span>
           </div>
         </section>
-      </div>
     </div>
     <footer>Data: nflverse via nflreadpy; 2002–${MV.last_complete} passing and rushing use NFL.com's official numbers ·
       Updated <span>${MV.generated}</span> · <a href="https://github.com/kellangraf-web/Super-Bowl-Screen">Source</a></footer>`;
@@ -159,58 +151,15 @@ function buildMvpShell() {
 
 function wireMvp() {
   d3.select("#mvpSeason").on("change", function () { M.season = +this.value; renderMvp(); });
-  d3.select("#playoffReq").on("change", function () { M.playoff = this.checked; drawMvpLive(); drawRbLive(); });
-  d3.select("#mvpReset").on("click", () => {
-    M.playoff = true; d3.select("#playoffReq").property("checked", true);
-    M.cut = { ...MVP_DEFAULTS.cut }; M.len = MVP_DEFAULTS.len; Object.assign(R, structuredClone(RB_DEFAULTS)); renderMvp();
-  });
 }
 
 function renderMvp() {
   d3.select("#mvpSeason").property("value", M.season);
   d3.select("#subtitle").text(`${TITLES.mvp[1]} · ${MV.current} data through Week ${MV.week}`);
-  drawMvpFilters(); drawRbFilters(); drawMvpLive(); drawRbLive();
+  drawMvpLive(); drawRbLive();
 }
 function drawMvpLive() { drawMvpKpis(); drawMvpTable(); drawMvpChart(); drawMvpYears(); }
 
-/* ---------- cutoff sliders ---------- */
-function drawMvpFilters() {
-  const box = d3.select("#mvpFilters"); box.selectAll("*").remove();
-  CATS.forEach(c => {
-    const w = worstMvp(c.key);
-    const div = box.append("div").attr("class", "filter");
-    const top = div.append("div").attr("class", "top");
-    top.append("span").attr("class", "name").text(c.label);
-    top.append("span").attr("class", "val").attr("id", "mv-" + c.key).text(`Top ${M.cut[c.key]}`);
-    div.append("input").attr("type", "range").attr("min", 1).attr("max", c.max).attr("value", M.cut[c.key])
-      .attr("aria-label", c.label + " cutoff")
-      .on("input", function () {
-        M.cut[c.key] = +this.value;
-        d3.select("#mv-" + c.key).text(`Top ${M.cut[c.key]}`);
-        meta(); drawMvpLive();
-      });
-    const m = div.append("div").attr("class", "meta");
-    const meta = () => {
-      const buf = M.cut[c.key] - w[c.key];
-      m.html(`<span>Worst QB MVP: ${ord(w[c.key])} (${w.season} ${lastName(w.player_display_name)})</span>
-              <span class="${buf < 0 ? "warn" : ""}">${buf < 0 ? "✕ cuts an MVP*" : "Buffer " + buf}</span>`);
-    };
-    meta();
-    if (c.tip) div.append("div").attr("class", "meta").append("span").text(c.tip);
-  });
-  // Leniency slider
-  const div = box.append("div").attr("class", "filter");
-  const top = div.append("div").attr("class", "top");
-  top.append("span").attr("class", "name").text("#1-seed leniency");
-  top.append("span").attr("class", "val").attr("id", "mv-len").text(M.len ? `+${M.len} ranks` : "Off");
-  div.append("input").attr("type", "range").attr("min", 0).attr("max", 10).attr("value", M.len)
-    .attr("aria-label", "Number one seed leniency in ranks")
-    .on("input", function () { M.len = +this.value; d3.select("#mv-len").text(M.len ? `+${M.len} ranks` : "Off"); drawMvpLive(); });
-  div.append("div").attr("class", "meta").append("span")
-    .text("A #1 seed may miss ONE cutoff by up to this many ranks. During the season the current seed is used.");
-  box.append("p").attr("class", "hint").style("margin-top", "8px")
-    .text("* Buffers ignore leniency. 2003 co-MVP McNair is the only QB MVP the defaults cut.");
-}
 
 /* ---------- KPI tiles ---------- */
 function drawMvpKpis() {
@@ -388,36 +337,6 @@ const pathText = e => [e.pathA && "Path A", e.pathB && "AP path"].filter(Boolean
 
 function drawRbLive() { drawRbKpis(); drawRbTable(); drawRbYears(); drawMvpYears(); drawMvpKpis(); }   // top total counts RBs   // year-by-year has an RB column
 
-function drawRbFilters() {
-  const box = d3.select("#rbFilters"); box.selectAll("*").remove();
-  const groups = [
-    { path: "a", title: "Path A", sliders: [
-      { k: "rushTop", name: "Rushing yards rank", min: 1, max: 5, step: 1, show: v => v === 1 ? "1st" : `Top ${v}`, note: "All 3 RB MVPs led the league in rushing." },
-      { k: "wp", name: "Team win %", min: 1, max: 32, step: 1, show: v => `Top ${v}`, note: "Alexander 2nd · Tomlinson 1st" },
-      { k: "td", name: "Scrimmage TDs", min: 10, max: 35, step: 1, show: v => `More than ${v}`, note: "Alexander 28 · Tomlinson 31" },
-      { k: "yds", name: "Scrimmage yards", min: 1500, max: 2500, step: 50, show: v => `More than ${comma(v)}`, note: "Alexander 1,958 · Tomlinson 2,323" } ] },
-    { path: "b", title: "AP path (Adrian Peterson)", sliders: [
-      { k: "rushTop", name: "Rushing yards rank", min: 1, max: 5, step: 1, show: v => v === 1 ? "1st" : `Top ${v}`, note: "Peterson led with 2,097." },
-      { k: "share", name: "Share of team offensive yards", min: 25, max: 50, step: 1, show: v => `More than ${v}%`, note: "Peterson 43.0% · scrimmage ÷ (net passing + rushing)" },
-      { k: "yds", name: "Scrimmage yards", min: 1500, max: 2500, step: 50, show: v => `More than ${comma(v)}`, note: "Peterson 2,314" },
-      { k: "tdTop", name: "Total TDs among non-QBs", min: 1, max: 20, step: 1, show: v => `Top ${v}`, note: "Peterson 13 TDs, 3rd · pass + rush + rec" } ] },
-  ];
-  groups.forEach(g => {
-    box.append("div").attr("class", "name").style("margin", "10px 0 2px").style("font-weight", 600)
-      .style("color", "var(--text-secondary)").text(g.title.toUpperCase()).style("font-size", "11px").style("letter-spacing", ".04em");
-    g.sliders.forEach(sl => {
-      const id = `rb-${g.path}-${sl.k}`;
-      const div = box.append("div").attr("class", "filter");
-      const top = div.append("div").attr("class", "top");
-      top.append("span").attr("class", "name").text(sl.name);
-      top.append("span").attr("class", "val").attr("id", id).text(sl.show(R[g.path][sl.k]));
-      div.append("input").attr("type", "range").attr("min", sl.min).attr("max", sl.max).attr("step", sl.step)
-        .attr("value", R[g.path][sl.k]).attr("aria-label", `${g.title}: ${sl.name}`)
-        .on("input", function () { R[g.path][sl.k] = +this.value; d3.select("#" + id).text(sl.show(R[g.path][sl.k])); drawRbLive(); });
-      div.append("div").attr("class", "meta").append("span").text(sl.note);
-    });
-  });
-}
 
 function drawRbKpis() {
   const watch = rbOnWatch(M.season);

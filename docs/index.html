@@ -160,6 +160,10 @@
   td .small { color: var(--text-tertiary); font-size: 12px; margin-left: 4px; }
   .live { display: inline-block; font-size: 11px; font-weight: 600; color: var(--pass); border: 1px solid var(--pass); border-radius: 4px; padding: 0 5px; margin-left: 6px; vertical-align: 2px; }
   table.years td { white-space: normal; vertical-align: top; }
+  .rules ul { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 32px; color: var(--text-secondary); }
+  .rules li { margin-bottom: 6px; break-inside: avoid; }
+  .rules li b { color: var(--text-primary); }
+  @media (max-width: 760px) { .rules ul { columns: 1; } }
   table.years td.names { min-width: 260px; }
   .ok-mark { color: var(--good); font-weight: 600; } .bad-mark { color: var(--critical); font-weight: 600; }
   .muted { color: var(--text-tertiary); }
@@ -196,7 +200,6 @@
   <section id="tab-mvp" role="tabpanel" hidden>
     <div class="controls">
       <label class="inline">Season <select id="mvpSeason"></select></label>
-      <button class="btn" id="mvpReset" type="button">Reset cutoffs + thresholds</button>
     </div>
     <div id="mvpApp" class="loading">Loading data…</div>
   </section>
