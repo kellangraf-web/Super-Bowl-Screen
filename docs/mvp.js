@@ -120,16 +120,26 @@ function buildMvpShell() {
       </aside>
       <div class="stack">
         <div class="kpis" id="mvpKpis"></div>
-        <section class="card" aria-labelledby="mthead">
-          <h2 id="mthead">QBs this season</h2>
-          <p class="hint" id="mvpTableHint"></p>
-          <div class="tablewrap" id="mvpTable"></div>
+        <section class="card" aria-labelledby="myhead">
+          <h2 id="myhead">Year by year: every candidate</h2>
+          <p class="hint">✅ = MVP winner · <span class="len-tag" style="margin:0">#1 seed</span> = passed via #1-seed leniency. Click a row to open that season.</p>
+          <div class="tablewrap" id="mvpYears"></div>
         </section>
         <section class="card" id="rbSection" aria-labelledby="rthead">
           <h2 id="rthead">RB Watch: top 10 rushers</h2>
           <p class="hint" id="rbTableHint"></p>
           <div class="kpis" id="rbKpis" style="margin-bottom:12px"></div>
           <div class="tablewrap" id="rbTable"></div>
+        </section>
+        <section class="card" aria-labelledby="ryhead">
+          <h2 id="ryhead">RB Watch, year by year: each season's rushing leader</h2>
+          <p class="hint">✅ = won MVP. Shaded = meets the threshold. Click a row to open that season.</p>
+          <div class="tablewrap" id="rbYears"></div>
+        </section>
+        <section class="card" aria-labelledby="mthead">
+          <h2 id="mthead">QB screen: every qualified QB</h2>
+          <p class="hint" id="mvpTableHint"></p>
+          <div class="tablewrap" id="mvpTable"></div>
         </section>
         <section class="card" aria-labelledby="mbhead">
           <h2 id="mbhead">Backtest: QB candidates each season</h2>
@@ -140,16 +150,6 @@ function buildMvpShell() {
             <span><i class="sw" style="background:var(--critical)"></i>✕ QB MVP cut</span>
             <span><i class="sw" style="background:var(--out)"></i>RB won MVP</span>
           </div>
-        </section>
-        <section class="card" aria-labelledby="myhead">
-          <h2 id="myhead">Year by year</h2>
-          <p class="hint">✅ = MVP winner · <span class="len-tag" style="margin:0">#1 seed</span> = passed via #1-seed leniency. Click a row to open that season.</p>
-          <div class="tablewrap" id="mvpYears"></div>
-        </section>
-        <section class="card" aria-labelledby="ryhead">
-          <h2 id="ryhead">RB Watch, year by year: each season's rushing leader</h2>
-          <p class="hint">✅ = won MVP. Shaded = meets the threshold. Click a row to open that season.</p>
-          <div class="tablewrap" id="rbYears"></div>
         </section>
       </div>
     </div>
@@ -216,6 +216,9 @@ function drawMvpFilters() {
 function drawMvpKpis() {
   const rows = qbRows(M.season), cands = rows.filter(r => evalQB(r).ok);
   const bt = mvpBacktest(), qbSeasons = bt.flatMap(d => d.qbMvps), keptN = qbSeasons.filter(r => evalQB(r).ok).length;
+  // RB MVP seasons (no QB MVP that year) and how many the RB Watch caught
+  const rbYears = bt.filter(d => d.rbMvp), rbTotal = rbYears.length;
+  const rbCaught = rbYears.filter(d => rbOnWatch(d.season).some(r => isMvp(d.season, r.player_id))).length;
   let third;
   if (M.season > MV.last_complete) {
     third = `<div class="label">Live tracker</div><div class="value">Week ${MV.week}</div>
@@ -235,11 +238,12 @@ function drawMvpKpis() {
     }
   }
   d3.select("#mvpKpis").html(`
-    <div class="card kpi"><div class="label">QB candidates in ${M.season}</div>
-      <div class="value">${cands.length}</div><div class="note">of ${rows.length} qualified QBs</div></div>
-    <div class="card kpi"><div class="label">QB MVPs kept, ${MV.first}–${MV.last_complete}</div>
-      <div class="value">${keptN} / ${qbSeasons.length}</div>
-      <div class="note">avg ${d3.format(".1f")(d3.mean(bt, d => d.n))} candidates/season · 3 RB MVPs excluded</div></div>
+    <div class="card kpi"><div class="label">MVP candidates in ${M.season}</div>
+      <div class="value">${cands.length + rbOnWatch(M.season).length}</div>
+      <div class="note">(${cands.length} QB${cands.length === 1 ? "" : "s"}, ${rbOnWatch(M.season).length} RB${rbOnWatch(M.season).length === 1 ? "" : "s"})</div></div>
+    <div class="card kpi"><div class="label">MVPs caught, ${MV.first}–${MV.last_complete}</div>
+      <div class="value">${keptN + rbCaught} / ${qbSeasons.length + rbTotal}</div>
+      <div class="note">(${keptN}/${qbSeasons.length} QBs, ${rbCaught}/${rbTotal} RBs)</div></div>
     <div class="card kpi">${third}</div>`);
 }
 
@@ -382,7 +386,7 @@ function evalRB(r) {
 const rbOnWatch = s => rbRows(s).filter(r => evalRB(r).ok);
 const pathText = e => [e.pathA && "Path A", e.pathB && "AP path"].filter(Boolean).join(" + ");
 
-function drawRbLive() { drawRbKpis(); drawRbTable(); drawRbYears(); drawMvpYears(); }   // year-by-year has an RB column
+function drawRbLive() { drawRbKpis(); drawRbTable(); drawRbYears(); drawMvpYears(); drawMvpKpis(); }   // top total counts RBs   // year-by-year has an RB column
 
 function drawRbFilters() {
   const box = d3.select("#rbFilters"); box.selectAll("*").remove();
