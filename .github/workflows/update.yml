@@ -33,6 +33,7 @@ jobs:
           python features_research.py  # passer rating diff, yards/play diff, turnovers, sacks
           python screen.py          # writes output/RESULTS.md + CSVs
           python export_dashboard.py  # writes docs/data.json for the dashboard
+          python mvp_data.py        # writes docs/mvp.json for the MVP + RB Watch tabs
 
       - name: Commit changes (if any)
         run: |

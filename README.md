@@ -62,6 +62,24 @@ the cutoff so loose it barely filters anything:
 Yards differential, another commonly cited marker, did make the cut as
 yards-per-play differential.
 
+## MVP screen and RB Watch
+
+Two more tabs on the dashboard ([MVP](https://kellangraf-web.github.io/Super-Bowl-Screen/#mvp) ·
+[RB Watch](https://kellangraf-web.github.io/Super-Bowl-Screen/#rb)), built by `mvp_data.py` into `docs/mvp.json`.
+
+**QB screen (all four required):** team win % top 5 · total yards (pass + rush + rec) top 10 among all players ·
+total TDs top 5 among all players · passer rating top 10 among qualified passers (14+ attempts per team game).
+A **#1 seed** may miss one cutoff by up to 5 ranks. Backtest 2002–2025: 21 of 22 QB MVPs pass (only 2003 co-MVP
+Steve McNair is cut), about 2.3 candidates per season.
+
+**RB Watch:** 1st in rushing yards, more than 25 scrimmage TDs, more than 1,900 scrimmage yards
+(live season: 17-game pace). Fired twice in 2002–2025 (Alexander 2005, Tomlinson 2006); both won MVP.
+
+**Data accuracy:** nflverse stats were checked against NFL.com for every season 2002–2025: the top 25 passers and
+rushers (1,200 player-seasons) and all 768 team records. Records and all 24 rushing leaders match exactly; nflverse
+passing/rushing lines before 2011 differ slightly (a few yards), so `reference/nflcom_*.csv` holds NFL.com's
+official numbers and `mvp_data.py` uses them. #1 seeds were checked against the historical record.
+
 ## Files
 
 | File | What it does |
