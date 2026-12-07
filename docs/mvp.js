@@ -37,7 +37,7 @@ const mvpNames = s => (MV.mvps[s] || []).map(m => m.name).join(" & ");
 const lastName = n => n.split(" ").slice(1).join(" ") || n;
 const record = r => r.ties ? `${r.wins}-${r.losses}-${r.ties}` : `${r.wins}-${r.losses}`;
 
-d3.json("mvp.json").then(raw => {
+d3.json("mvp.json", { cache: "no-cache" }).then(raw => {   // always revalidate, never stale data
   MV = raw;
   MV.qbs = unpack(raw.qb_cols, raw.qbs);
   MV.rbs = unpack(raw.rb_cols, raw.rbs);

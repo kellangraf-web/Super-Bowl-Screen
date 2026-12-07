@@ -232,7 +232,8 @@ const weekLabel = (d, short) => `${d.week_done ? "after" : "during"} ${short ? "
 const ord = n => n + (["th","st","nd","rd"][((n % 100) - 20) % 10] || ["th","st","nd","rd"][n % 100] || "th");
 
 /* ---------- load + prepare ---------- */
-d3.json("data.json").then(raw => {
+// "no-cache": always check GitHub Pages for a newer data.json, so new page code never runs on stale cached data
+d3.json("data.json", { cache: "no-cache" }).then(raw => {
   DATA = raw;
   METRICS = raw.metrics;
   MBYKEY = Object.fromEntries(METRICS.map(m => [m.key, m]));
@@ -277,7 +278,8 @@ d3.json("data.json").then(raw => {
 const seasonRows = (season, cp = state.cp) => ROWS.filter(d => d.season === season && d.cp === cp);
 // Playoff team = has a seed (final, or current while the season is live). Always required.
 const seedOf = d => (DATA.seeds?.[d.season] || {})[d.team] ?? null;
-const sbInPlayoffs = d => seedOf(d) != null;
+// If seeds are missing (an older data.json), skip the rule rather than cutting every team
+const sbInPlayoffs = d => !DATA.seeds || seedOf(d) != null;
 const passes = d => sbInPlayoffs(d) && state.filters.every(f => d.r[f.key] <= f.top);
 const missCount = d => (sbInPlayoffs(d) ? 0 : 1) + failedFilters(d).length;
 const failedFilters = d => state.filters.filter(f => d.r[f.key] > f.top);
@@ -673,6 +675,6 @@ function drawTable() {
 // Redraw charts at the new width when the window is resized
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(renderActive, 150); });
 </script>
-<script src="mvp.js"></script>
+<script src="mvp.js?v=2026-12-07"></script>  <!-- bump ?v= when mvp.js changes so browsers fetch the new file -->
 </body>
 </html>
