@@ -8,12 +8,15 @@ For every regular season from 2002 to the current one it records:
       - total TDs             (passing + rushing + receiving, rank among ALL players)
       - passer rating         (rank among qualified passers)
     plus the team's playoff seed (current seed while a season is in progress)
-  * the top 10 rushers with scrimmage yards / TDs (for the RB Watch)
+  * the top 10 rushers with scrimmage yards / TDs and their share of the team's total
+    offensive yards (passing net of sacks + rushing), for the RB Watch
   * the AP MVP winner(s)
 
 Stats come from nflverse (via nflreadpy). For completed seasons 2002-2025, passing and
 rushing lines for every player in NFL.com's top 25 are replaced by NFL.com's official
 numbers (reference/nflcom_*.csv), so the dashboard matches NFL.com exactly.
+Team totals use nflverse team stats, with known gaps fixed from NFL.com
+(reference/team_total_yards_fixes.csv; e.g. the 2002 Jaguars are missing 8 games).
 Runs weekly in .github/workflows/update.yml, right after export_dashboard.py.
 """
 import json
@@ -70,6 +73,12 @@ def main():
           .with_columns(team=c("team").replace(OLD_CODES), tg=c("wins") + c("losses") + c("ties"))
           .with_columns(wp_rank=c("pct").rank("min", descending=True).over("season").cast(pl.Int32)))
 
+    # ---- team total offensive yards (net passing + rushing), for the RB share-of-offense path ----
+    tt = (nfl.load_team_stats(list(range(FIRST, current + 1)), summary_level="reg")
+          .select("season", "team", (c("passing_yards") + c("sack_yards_lost") + c("rushing_yards")).alias("team_yds")))
+    fix = pl.read_csv("reference/team_total_yards_fixes.csv").select("season", "team", c("total_yds").alias("fix"))
+    tt = tt.join(fix, on=["season", "team"], how="left").with_columns(team_yds=pl.coalesce("fix", "team_yds")).drop("fix")
+
     # ---- player season totals (regular season) ----
     ps = nfl.load_player_stats(list(range(FIRST, current + 1)), summary_level="reg")
     num = ["completions", "attempts", "passing_yards", "passing_tds", "passing_interceptions",
@@ -90,6 +99,7 @@ def main():
                           scr_td=c("rushing_tds") + c("receiving_tds"))
           .join(st.select("season", c("team").alias("recent_team"), "tg", "seed", "wp_rank", "wins", "losses", "ties"),
                 on=["season", "recent_team"], how="left")
+          .join(tt.select("season", c("team").alias("recent_team"), "team_yds"), on=["season", "recent_team"], how="left")
           .with_columns(yds_rank=c("tot_yds").rank("min", descending=True).over("season").cast(pl.Int32),
                         td_rank=c("tot_td").rank("min", descending=True).over("season").cast(pl.Int32),
                         rush_rank=c("rushing_yards").rank("min", descending=True).over("season").cast(pl.Int32),
@@ -105,7 +115,7 @@ def main():
     rbs = (ps.filter(c("rush_rank") <= 10).sort(["season", "rush_rank"])
            .select("season", "player_id", "player_display_name", "position", "recent_team", "games", "tg",
                    "rushing_yards", "rush_rank", "rushing_tds", "receiving_yards", "receiving_tds", "scr_yds", "scr_td",
-                   "seed", "wp_rank"))
+                   "seed", "wp_rank", "team_yds", (c("scr_yds") / c("team_yds") * 100).round(1).alias("share")))
     to_int = lambda v: int(v) if isinstance(v, float) and v.is_integer() else v   # 4689.0 -> 4689 in the JSON
     names = dict(zip(ps["player_id"], ps["player_display_name"]))
 

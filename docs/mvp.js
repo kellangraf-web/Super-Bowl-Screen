@@ -66,17 +66,22 @@ const CATS = [
   { key: "td_rank",   label: "Total TDs",      short: "TDs",    max: 40, tip: "pass + rush + rec, rank among all players" },
   { key: "rate_rank", label: "Passer rating",  short: "Rating", max: 32, tip: "rank among qualified passers" },
 ];
-const M = { season: null, cut: { ...MVP_DEFAULTS.cut }, len: MVP_DEFAULTS.len, sort: null };
+const M = { season: null, cut: { ...MVP_DEFAULTS.cut }, len: MVP_DEFAULTS.len, playoff: true, sort: null };
+// Playoff team = has a playoff seed (final seed for past seasons, current seed while live). Never relaxed by leniency.
+const inPlayoffs = r => !M.playoff || r.seed != null;
 
 // Screen one QB: { ok, lenient, misses: [keys] }
 function evalQB(r) {
   const misses = CATS.map(c => c.key).filter(k => r[k] == null || r[k] > M.cut[k]);
+  if (!inPlayoffs(r)) return { ok: false, lenient: false, misses: ["playoff", ...misses] };   // hard requirement
   if (!misses.length) return { ok: true, lenient: false, misses };
   const k = misses[0];
   const lenient = M.len > 0 && r.seed === 1 && misses.length === 1 && r[k] <= M.cut[k] + M.len;
   return { ok: lenient, lenient, misses };
 }
 const qbRows = s => MV.qbs.filter(r => r.season === s);
+// Short label for a missed category (used in KPI and year-by-year notes)
+const missLabel = (r, k) => k === "playoff" ? "no playoffs" : CATS.find(c => c.key === k).short + " " + ord(r[k]);
 
 // Every completed season: candidate count + how each QB MVP fared
 function mvpBacktest() {
@@ -103,11 +108,14 @@ function buildMvpShell() {
   app.innerHTML = `
     <div class="grid">
       <aside class="card" aria-labelledby="mfhead">
+        <label class="inline" style="color:var(--text-primary);font-weight:600;margin-bottom:12px">
+          <input type="checkbox" id="playoffReq" checked> Must be a playoff team (QBs and RBs)</label>
         <h2 id="mfhead">QB cutoffs</h2>
         <p class="hint">A QB must be inside <b>every</b> cutoff. Drag to tighten or loosen; the backtest updates live.</p>
         <div id="mvpFilters"></div>
-        <h2 style="margin-top:16px">RB Watch thresholds</h2>
-        <p class="hint">A back must meet <b>all four</b>. In the live season, scrimmage totals are projected to a 17-game pace.</p>
+        <h2 style="margin-top:16px">RB Watch</h2>
+        <p class="hint">A back is on the watch if he passes <b>Path A or the AP path</b> (all of that path's thresholds).
+          In the live season, scrimmage totals are projected to a 17-game pace.</p>
         <div id="rbFilters"></div>
       </aside>
       <div class="stack">
@@ -151,8 +159,10 @@ function buildMvpShell() {
 
 function wireMvp() {
   d3.select("#mvpSeason").on("change", function () { M.season = +this.value; renderMvp(); });
+  d3.select("#playoffReq").on("change", function () { M.playoff = this.checked; drawMvpLive(); drawRbLive(); });
   d3.select("#mvpReset").on("click", () => {
-    M.cut = { ...MVP_DEFAULTS.cut }; M.len = MVP_DEFAULTS.len; Object.assign(R, RB_DEFAULTS); renderMvp();
+    M.playoff = true; d3.select("#playoffReq").property("checked", true);
+    M.cut = { ...MVP_DEFAULTS.cut }; M.len = MVP_DEFAULTS.len; Object.assign(R, structuredClone(RB_DEFAULTS)); renderMvp();
   });
 }
 
@@ -219,7 +229,7 @@ function drawMvpKpis() {
       // One line per winner (2003 had co-MVPs)
       const line = r => { const e = evalQB(r);
         return `<span class="status ${e.ok ? "good" : "bad"}">${e.ok ? "✓" : "✕"} ${lastName(r.player_display_name)}</span>`
-          + (e.lenient ? " passed via #1-seed leniency" : e.ok ? " passed" : " cut by " + e.misses.map(k => CATS.find(c => c.key === k).short).join(", ")); };
+          + (e.lenient ? " passed via #1-seed leniency" : e.ok ? " passed" : " cut by " + e.misses.map(k => missLabel(r, k)).join(", ")); };
       third = `<div class="label">${M.season} MVP</div><div class="value" style="font-size:22px">${mvpNames(M.season)}</div>
         <div class="note">${winners.map(line).join("<br>")}</div>`;
     }
@@ -247,7 +257,7 @@ function drawMvpTable() {
   const tbl = d3.select("#mvpTable"); tbl.selectAll("*").remove();
   const t = tbl.append("table"), hr = t.append("thead").append("tr");
   hr.append("th").text("QB").classed("sorted", !sortKey).on("click", () => { M.sort = null; drawMvpTable(); });
-  hr.append("th").html(`Seed<span class="tip">${live ? "current" : "final"}</span>`);
+  hr.append("th").html(`Seed<span class="tip">${M.playoff ? "must make playoffs" : live ? "current" : "final"}</span>`);
   CATS.forEach(c => hr.append("th").classed("sorted", sortKey === c.key)
     .html(`${c.label}<span class="tip">top ${M.cut[c.key]}</span>`)
     .on("click", () => { M.sort = c.key; drawMvpTable(); }));
@@ -262,7 +272,8 @@ function drawMvpTable() {
     td.append("span").attr("class", "small").text(r.recent_team);
     if (isMvp(r.season, r.player_id)) td.append("span").attr("class", "mvp-tag").text("✅ MVP");
     if (e.lenient) td.append("span").attr("class", "len-tag").text("#1 seed");
-    tr.append("td").text(r.seed ? "#" + r.seed : "—");
+    tr.append("td").attr("class", M.playoff ? "cell " + (r.seed != null ? "ok" : "bad") : null)
+      .text(r.seed ? "#" + r.seed : M.playoff ? "✕ out" : "—");
     const vals = { wp_rank: record(r), yds_rank: comma(r.tot_yds), td_rank: r.tot_td, rate_rank: r.rating?.toFixed(1) };
     CATS.forEach(c => {
       const inside = r[c.key] != null && r[c.key] <= M.cut[c.key];
@@ -336,7 +347,7 @@ function drawMvpYears() {
     else if (d.rbMvp) res = rbOnWatch(d.season).some(r => isMvp(d.season, r.player_id))
       ? '<span class="ok-mark">Caught (RB)</span>' : `<span class="bad-mark">Missed: ${mvpNames(d.season)} (RB)</span>`;
     else if (d.kept) res = `<span class="ok-mark">Caught${d.qbMvps.some(r => evalQB(r).lenient) ? " (via leniency)" : ""}</span>`;
-    else res = `<span class="bad-mark">Missed: ${d.cutMvps.map(r => r.player_display_name + " (" + evalQB(r).misses.map(k => CATS.find(c => c.key === k).short + " " + ord(r[k])).join(", ") + ")").join("; ")}</span>`
+    else res = `<span class="bad-mark">Missed: ${d.cutMvps.map(r => r.player_display_name + " (" + evalQB(r).misses.map(k => missLabel(r, k)).join(", ") + ")").join("; ")}</span>`
       + (d.qbMvps.length > d.cutMvps.length ? ' <span class="ok-mark">· caught ' + d.qbMvps.filter(r => evalQB(r).ok).map(r => lastName(r.player_display_name)).join(", ") + "</span>" : "");
     tr.append("td").html(res);
   });
@@ -344,41 +355,62 @@ function drawMvpYears() {
 
 /* =====================================================================
    RB WATCH
-   Flags a back who is top-N in rushing yards, on a top-N win % team, AND
-   over both scrimmage thresholds. During the season the scrimmage totals
-   are projected to 17 games. Shares the MVP tab's season dropdown.
+   A back is on the watch when his team makes the playoffs (shared rule)
+   AND he passes either path:
+     Path A   : top-N rushing yards, team win % top N, scrimmage TDs > X,
+                scrimmage yards > Y            (Alexander 2005, Tomlinson 2006)
+     AP path  : top-N rushing yards, > X% of team offensive yards,
+                scrimmage yards > Y            (Peterson 2012)
+   During the season scrimmage totals are projected to 17 games; the
+   share of team yards is a ratio, so it needs no projection.
    ===================================================================== */
-const RB_DEFAULTS = { rushTop: 1, wp: 5, td: 25, yds: 1900 };
-const R = { ...RB_DEFAULTS };
+const RB_DEFAULTS = { a: { rushTop: 1, wp: 5, td: 25, yds: 1900 }, b: { rushTop: 1, share: 40, yds: 1900 } };
+const R = structuredClone(RB_DEFAULTS);
 const rbRows = s => MV.rbs.filter(r => r.season === s);
 const live = s => s > MV.last_complete;
 // Season-end projection while a season is in progress (team games played so far)
 const pace = (r, v) => live(r.season) && r.tg ? v * 17 / r.tg : v;
 function evalRB(r) {
-  const checks = { rush: r.rush_rank <= R.rushTop, wp: r.wp_rank != null && r.wp_rank <= R.wp,
-                   td: pace(r, r.scr_td) > R.td, yds: pace(r, r.scr_yds) > R.yds };
-  return { ok: Object.values(checks).every(Boolean), checks };
+  const a = { rush: r.rush_rank <= R.a.rushTop, wp: r.wp_rank != null && r.wp_rank <= R.a.wp,
+              td: pace(r, r.scr_td) > R.a.td, yds: pace(r, r.scr_yds) > R.a.yds };
+  const b = { rush: r.rush_rank <= R.b.rushTop, share: r.share != null && r.share > R.b.share,
+              yds: pace(r, r.scr_yds) > R.b.yds };
+  const playoff = inPlayoffs(r);
+  const pathA = playoff && Object.values(a).every(Boolean), pathB = playoff && Object.values(b).every(Boolean);
+  return { ok: pathA || pathB, pathA, pathB, playoff, a, b };
 }
 const rbOnWatch = s => rbRows(s).filter(r => evalRB(r).ok);
+const pathText = e => [e.pathA && "Path A", e.pathB && "AP path"].filter(Boolean).join(" + ");
 
 function drawRbLive() { drawRbKpis(); drawRbTable(); drawRbYears(); drawMvpYears(); }   // year-by-year has an RB column
 
 function drawRbFilters() {
   const box = d3.select("#rbFilters"); box.selectAll("*").remove();
-  const sliders = [
-    { k: "rushTop", name: "Rushing yards rank", min: 1, max: 5, step: 1, show: v => v === 1 ? "1st" : `Top ${v}`, note: "All 3 RB MVPs led the league in rushing." },
-    { k: "wp", name: "Team win %", min: 1, max: 32, step: 1, show: v => `Top ${v}`, note: "Alexander 2nd · Tomlinson 1st · Peterson 9th" },
-    { k: "td", name: "Scrimmage TDs", min: 10, max: 35, step: 1, show: v => `More than ${v}`, note: "Alexander 28 · Tomlinson 31 · Peterson 13" },
-    { k: "yds", name: "Scrimmage yards", min: 1500, max: 2500, step: 50, show: v => `More than ${comma(v)}`, note: "Alexander 1,958 · Tomlinson 2,323 · Peterson 2,314" },
+  const groups = [
+    { path: "a", title: "Path A", sliders: [
+      { k: "rushTop", name: "Rushing yards rank", min: 1, max: 5, step: 1, show: v => v === 1 ? "1st" : `Top ${v}`, note: "All 3 RB MVPs led the league in rushing." },
+      { k: "wp", name: "Team win %", min: 1, max: 32, step: 1, show: v => `Top ${v}`, note: "Alexander 2nd · Tomlinson 1st" },
+      { k: "td", name: "Scrimmage TDs", min: 10, max: 35, step: 1, show: v => `More than ${v}`, note: "Alexander 28 · Tomlinson 31" },
+      { k: "yds", name: "Scrimmage yards", min: 1500, max: 2500, step: 50, show: v => `More than ${comma(v)}`, note: "Alexander 1,958 · Tomlinson 2,323" } ] },
+    { path: "b", title: "AP path (Adrian Peterson)", sliders: [
+      { k: "rushTop", name: "Rushing yards rank", min: 1, max: 5, step: 1, show: v => v === 1 ? "1st" : `Top ${v}`, note: "Peterson led with 2,097." },
+      { k: "share", name: "Share of team offensive yards", min: 25, max: 50, step: 1, show: v => `More than ${v}%`, note: "Peterson 43.0% · scrimmage ÷ (net passing + rushing)" },
+      { k: "yds", name: "Scrimmage yards", min: 1500, max: 2500, step: 50, show: v => `More than ${comma(v)}`, note: "Peterson 2,314" } ] },
   ];
-  sliders.forEach(sl => {
-    const div = box.append("div").attr("class", "filter");
-    const top = div.append("div").attr("class", "top");
-    top.append("span").attr("class", "name").text(sl.name);
-    top.append("span").attr("class", "val").attr("id", "rb-" + sl.k).text(sl.show(R[sl.k]));
-    div.append("input").attr("type", "range").attr("min", sl.min).attr("max", sl.max).attr("step", sl.step).attr("value", R[sl.k])
-      .attr("aria-label", sl.name).on("input", function () { R[sl.k] = +this.value; d3.select("#rb-" + sl.k).text(sl.show(R[sl.k])); drawRbLive(); });
-    div.append("div").attr("class", "meta").append("span").text(sl.note);
+  groups.forEach(g => {
+    box.append("div").attr("class", "name").style("margin", "10px 0 2px").style("font-weight", 600)
+      .style("color", "var(--text-secondary)").text(g.title.toUpperCase()).style("font-size", "11px").style("letter-spacing", ".04em");
+    g.sliders.forEach(sl => {
+      const id = `rb-${g.path}-${sl.k}`;
+      const div = box.append("div").attr("class", "filter");
+      const top = div.append("div").attr("class", "top");
+      top.append("span").attr("class", "name").text(sl.name);
+      top.append("span").attr("class", "val").attr("id", id).text(sl.show(R[g.path][sl.k]));
+      div.append("input").attr("type", "range").attr("min", sl.min).attr("max", sl.max).attr("step", sl.step)
+        .attr("value", R[g.path][sl.k]).attr("aria-label", `${g.title}: ${sl.name}`)
+        .on("input", function () { R[g.path][sl.k] = +this.value; d3.select("#" + id).text(sl.show(R[g.path][sl.k])); drawRbLive(); });
+      div.append("div").attr("class", "meta").append("span").text(sl.note);
+    });
   });
 }
 
@@ -394,7 +426,7 @@ function drawRbKpis() {
   d3.select("#rbKpis").html(`
     <div class="card kpi"><div class="label">${live(M.season) ? "On pace in " : "On watch in "}${M.season}</div>
       <div class="value" style="font-size:${watch.length ? 22 : 28}px">${watch.length ? watch.map(r => r.player_display_name).join(", ") : "None"}</div>
-      <div class="note">${live(M.season) ? `17-game pace, through Week ${MV.week}` : "final season totals"}</div></div>
+      <div class="note">${watch.length ? watch.map(r => pathText(evalRB(r))).join(", ") + " · " : ""}${live(M.season) ? `through Week ${MV.week}` : "final totals"}</div></div>
     <div class="card kpi"><div class="label">RB MVPs caught, ${MV.first}–${MV.last_complete}</div>
       <div class="value">${caught} / ${rbMvps}</div><div class="note">2005 Alexander · 2006 Tomlinson · 2012 Peterson</div></div>
     <div class="card kpi"><div class="label">Times the watch fired</div>
@@ -403,47 +435,52 @@ function drawRbKpis() {
 
 function drawRbTable() {
   const rows = rbRows(M.season), lv = live(M.season);
-  d3.select("#rbTableHint").text(lv
-    ? `Live, through Week ${MV.week}. Scrimmage cells show the 17-game pace (season-to-date total in gray). Shaded = meets the threshold.`
-    : "Shaded = meets the threshold.");
+  d3.select("#rbTableHint").text((lv
+    ? `Live, through Week ${MV.week}: seed = current playoff seed; scrimmage cells show the 17-game pace (to-date total in gray). `
+    : "") + "Shaded = meets that path's threshold (yards: either path).");
   const tbl = d3.select("#rbTable"); tbl.selectAll("*").remove();
   const t = tbl.append("table"), hr = t.append("thead").append("tr");
-  ["Player", "Rush yds", "Team win %", "Rush TD", "Rec yds", "Rec TD", lv ? "Scrimmage yds (pace)" : "Scrimmage yds", lv ? "Scrimmage TDs (pace)" : "Scrimmage TDs", "Watch"]
-    .forEach(h => hr.append("th").text(h));
+  [["Player", ""], ["Rush yds", "rank"], ["Seed", M.playoff ? "must make playoffs" : ""], ["Team win %", "Path A"],
+   ["Scrimmage TDs", "Path A" + (lv ? " · pace" : "")], ["Share of team yds", "AP path"], ["Scrimmage yds", "both" + (lv ? " · pace" : "")], ["Watch", ""]]
+    .forEach(([h, tip]) => hr.append("th").html(tip ? `${h}<span class="tip">${tip}</span>` : h));
   const body = t.append("tbody");
+  const cell = (tr, ok, html) => tr.append("td").attr("class", "cell " + (ok ? "ok" : "bad")).html((ok ? "" : "✕ ") + html);
   rows.forEach(r => {
     const e = evalRB(r), tr = body.append("tr").classed("contender", e.ok);
     const td = tr.append("td").attr("class", "team");
     td.append("span").text(r.player_display_name); td.append("span").attr("class", "small").text(`${r.recent_team} · ${r.games} G`);
     if (isMvp(r.season, r.player_id)) td.append("span").attr("class", "mvp-tag").text("✅ MVP");
-    tr.append("td").attr("class", "cell " + (e.checks.rush ? "ok" : "bad")).html(`${ord(r.rush_rank)} <span class="small">${comma(r.rushing_yards)}</span>`);
-    tr.append("td").attr("class", "cell " + (e.checks.wp ? "ok" : "bad"))
-      .html(`${e.checks.wp ? "" : "✕ "}${r.wp_rank ? ord(r.wp_rank) : "—"} <span class="small">${r.recent_team}</span>`);
-    tr.append("td").text(r.rushing_tds); tr.append("td").text(comma(r.receiving_yards)); tr.append("td").text(r.receiving_tds);
-    const cell = (ok, v, tot) => `${ok ? "" : "✕ "}${comma(Math.round(v))}${lv ? ` <span class="small">${comma(tot)}</span>` : ""}`;
-    tr.append("td").attr("class", "cell " + (e.checks.yds ? "ok" : "bad")).html(cell(e.checks.yds, pace(r, r.scr_yds), r.scr_yds));
-    tr.append("td").attr("class", "cell " + (e.checks.td ? "ok" : "bad")).html(cell(e.checks.td, pace(r, r.scr_td), r.scr_td));
-    tr.append("td").html(e.ok ? `<span class="ok-mark">${lv ? "On pace" : "✓ Fired"}</span>` : '<span class="muted">—</span>');
+    cell(tr, e.a.rush || e.b.rush, `${ord(r.rush_rank)} <span class="small">${comma(r.rushing_yards)}</span>`);
+    if (M.playoff) cell(tr, e.playoff, r.seed ? "#" + r.seed : "out"); else tr.append("td").text(r.seed ? "#" + r.seed : "—");
+    cell(tr, e.a.wp, r.wp_rank ? ord(r.wp_rank) : "—");
+    cell(tr, e.a.td, `${Math.round(pace(r, r.scr_td))}${lv ? ` <span class="small">${r.scr_td}</span>` : ""}`);
+    cell(tr, e.b.share, r.share != null ? r.share.toFixed(1) + "%" : "—");
+    cell(tr, e.a.yds || e.b.yds, `${comma(Math.round(pace(r, r.scr_yds)))}${lv ? ` <span class="small">${comma(r.scr_yds)}</span>` : ""}`);
+    tr.append("td").html(e.ok ? `<span class="ok-mark">${lv ? "On pace" : "✓"} · ${pathText(e)}</span>` : '<span class="muted">—</span>');
   });
 }
 
 function drawRbYears() {
   const tbl = d3.select("#rbYears"); tbl.selectAll("*").remove();
   const t = tbl.append("table"), hr = t.append("thead").append("tr");
-  ["Season", "Rushing leader", "Rush yds", "Team win %", "Scrimmage yds", "Scrimmage TDs", "Watch", "MVP"].forEach(h => hr.append("th").text(h));
+  ["Season", "Rushing leader", "Rush yds", "Seed", "Team win %", "Scrimmage TDs", "Share of team yds", "Scrimmage yds", "Watch", "MVP"]
+    .forEach(h => hr.append("th").text(h));
   const body = t.append("tbody");
+  const cell = (tr, ok, txt) => tr.append("td").attr("class", "cell " + (ok ? "ok" : "bad")).text(txt);
   for (let s = MV.current; s >= MV.first; s--) {
     const r = rbRows(s).find(x => x.rush_rank === 1); if (!r) continue;
-    const e = evalRB(r), won = isMvp(s, r.player_id);
+    const e = evalRB(r), won = isMvp(s, r.player_id), p = live(s) ? " pace" : "";
     const tr = body.append("tr").classed("contender", e.ok).style("cursor", "pointer")
       .on("click", () => { M.season = s; renderMvp(); document.getElementById("rbSection").scrollIntoView({ behavior: "smooth" }); });
     tr.append("td").html(live(s) ? `${s}<span class="live">LIVE</span>` : s);
-    tr.append("td").attr("class", "team").html((won ? "✅ " : "") + r.player_display_name);
+    tr.append("td").attr("class", "team").html((won ? "✅ " : "") + r.player_display_name + ` <span class="small">${r.recent_team}</span>`);
     tr.append("td").text(comma(r.rushing_yards));
-    tr.append("td").attr("class", "cell " + (e.checks.wp ? "ok" : "bad")).text(`${r.wp_rank ? ord(r.wp_rank) : "—"} · ${r.recent_team}`);
-    tr.append("td").attr("class", "cell " + (e.checks.yds ? "ok" : "bad")).text(comma(Math.round(pace(r, r.scr_yds))) + (live(s) ? " pace" : ""));
-    tr.append("td").attr("class", "cell " + (e.checks.td ? "ok" : "bad")).text(Math.round(pace(r, r.scr_td)) + (live(s) ? " pace" : ""));
-    tr.append("td").html(e.ok ? `<span class="ok-mark">${live(s) ? "On pace" : "✓ Fired"}</span>` : '<span class="muted">—</span>');
+    cell(tr, e.playoff, r.seed ? "#" + r.seed : "out");
+    cell(tr, e.a.wp, r.wp_rank ? ord(r.wp_rank) : "—");
+    cell(tr, e.a.td, Math.round(pace(r, r.scr_td)) + p);
+    cell(tr, e.b.share, r.share != null ? r.share.toFixed(1) + "%" : "—");
+    cell(tr, e.a.yds || e.b.yds, comma(Math.round(pace(r, r.scr_yds))) + p);
+    tr.append("td").html(e.ok ? `<span class="ok-mark">${live(s) ? "On pace" : "✓"} · ${pathText(e)}</span>` : '<span class="muted">—</span>');
     tr.append("td").text(live(s) ? "TBD" : mvpNames(s));
   }
 }

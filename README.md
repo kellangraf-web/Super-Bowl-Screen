@@ -67,18 +67,27 @@ yards-per-play differential.
 A second dashboard tab, [MVP](https://kellangraf-web.github.io/Super-Bowl-Screen/#mvp) (QB screen + RB Watch),
 built by `mvp_data.py` into `docs/mvp.json`.
 
+**Both screens require a playoff team** (final seed; current playoff position during the season).
+
 **QB screen (all four required):** team win % top 5 · total yards (pass + rush + rec) top 10 among all players ·
 total TDs top 5 among all players · passer rating top 10 among qualified passers (14+ attempts per team game).
 A **#1 seed** may miss one cutoff by up to 5 ranks. Backtest 2002–2025: 21 of 22 QB MVPs pass (only 2003 co-MVP
 Steve McNair is cut), about 2.3 candidates per season.
 
-**RB Watch:** 1st in rushing yards, team win % top 5, more than 25 scrimmage TDs, more than 1,900 scrimmage yards
-(live season: 17-game pace). Fired twice in 2002–2025 (Alexander 2005, Tomlinson 2006); both won MVP.
+**RB Watch (either path):**
+- *Path A:* 1st in rushing yards, team win % top 5, more than 25 scrimmage TDs, more than 1,900 scrimmage yards.
+- *AP path:* 1st in rushing yards, more than 40% of the team's total offensive yards (net passing + rushing),
+  more than 1,900 scrimmage yards.
+
+Live season: scrimmage totals use a 17-game pace. Backtest 2002–2025: fired 4 times (Alexander 2005, Tomlinson 2006,
+Peterson 2012, Jamal Lewis 2003); all 3 RB MVPs caught.
 
 **Data accuracy:** nflverse stats were checked against NFL.com for every season 2002–2025: the top 25 passers and
 rushers (1,200 player-seasons) and all 768 team records. Records and all 24 rushing leaders match exactly; nflverse
 passing/rushing lines before 2011 differ slightly (a few yards), so `reference/nflcom_*.csv` holds NFL.com's
-official numbers and `mvp_data.py` uses them. #1 seeds were checked against the historical record.
+official numbers and `mvp_data.py` uses them. #1 seeds were checked against the historical record. Team totals
+come from nflverse team stats; the 2002 Jaguars are missing 8 games there, so `reference/team_total_yards_fixes.csv`
+holds NFL.com's full-season total.
 
 ## Files
 
