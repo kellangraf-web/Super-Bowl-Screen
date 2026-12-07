@@ -104,6 +104,10 @@ def main():
                         td_rank=c("tot_td").rank("min", descending=True).over("season").cast(pl.Int32),
                         rush_rank=c("rushing_yards").rank("min", descending=True).over("season").cast(pl.Int32),
                         qual=c("attempts") >= 14 * c("tg")))           # passer-rating qualifier
+    # Total TDs (pass + rush + rec) ranked among non-QBs only, for the RB Watch AP path
+    nonqb = ps.filter(c("position") != "QB").with_columns(
+        nonqb_td_rank=c("tot_td").rank("min", descending=True).over("season").cast(pl.Int32))
+    ps = ps.join(nonqb.select("season", "player_id", "nonqb_td_rank"), on=["season", "player_id"], how="left")
     rated = ps.filter("qual").with_columns(rate_rank=c("rating").rank("min", descending=True).over("season").cast(pl.Int32))
     ps = ps.join(rated.select("season", "player_id", "rate_rank"), on=["season", "player_id"], how="left")
 
@@ -115,7 +119,7 @@ def main():
     rbs = (ps.filter(c("rush_rank") <= 10).sort(["season", "rush_rank"])
            .select("season", "player_id", "player_display_name", "position", "recent_team", "games", "tg",
                    "rushing_yards", "rush_rank", "rushing_tds", "receiving_yards", "receiving_tds", "scr_yds", "scr_td",
-                   "seed", "wp_rank", "team_yds", (c("scr_yds") / c("team_yds") * 100).round(1).alias("share")))
+                   "seed", "wp_rank", "team_yds", "tot_td", "nonqb_td_rank", (c("scr_yds") / c("team_yds") * 100).round(1).alias("share")))
     to_int = lambda v: int(v) if isinstance(v, float) and v.is_integer() else v   # 4689.0 -> 4689 in the JSON
     names = dict(zip(ps["player_id"], ps["player_display_name"]))
 

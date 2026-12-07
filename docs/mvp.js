@@ -360,11 +360,11 @@ function drawMvpYears() {
      Path A   : top-N rushing yards, team win % top N, scrimmage TDs > X,
                 scrimmage yards > Y            (Alexander 2005, Tomlinson 2006)
      AP path  : top-N rushing yards, > X% of team offensive yards,
-                scrimmage yards > Y            (Peterson 2012)
+                scrimmage yards > Y, total TDs top N among non-QBs   (Peterson 2012)
    During the season scrimmage totals are projected to 17 games; the
    share of team yards is a ratio, so it needs no projection.
    ===================================================================== */
-const RB_DEFAULTS = { a: { rushTop: 1, wp: 5, td: 25, yds: 1900 }, b: { rushTop: 1, share: 40, yds: 1900 } };
+const RB_DEFAULTS = { a: { rushTop: 1, wp: 5, td: 25, yds: 1900 }, b: { rushTop: 1, share: 40, yds: 1900, tdTop: 5 } };
 const R = structuredClone(RB_DEFAULTS);
 const rbRows = s => MV.rbs.filter(r => r.season === s);
 const live = s => s > MV.last_complete;
@@ -374,7 +374,7 @@ function evalRB(r) {
   const a = { rush: r.rush_rank <= R.a.rushTop, wp: r.wp_rank != null && r.wp_rank <= R.a.wp,
               td: pace(r, r.scr_td) > R.a.td, yds: pace(r, r.scr_yds) > R.a.yds };
   const b = { rush: r.rush_rank <= R.b.rushTop, share: r.share != null && r.share > R.b.share,
-              yds: pace(r, r.scr_yds) > R.b.yds };
+              yds: pace(r, r.scr_yds) > R.b.yds, td: r.nonqb_td_rank != null && r.nonqb_td_rank <= R.b.tdTop };
   const playoff = inPlayoffs(r);
   const pathA = playoff && Object.values(a).every(Boolean), pathB = playoff && Object.values(b).every(Boolean);
   return { ok: pathA || pathB, pathA, pathB, playoff, a, b };
@@ -395,7 +395,8 @@ function drawRbFilters() {
     { path: "b", title: "AP path (Adrian Peterson)", sliders: [
       { k: "rushTop", name: "Rushing yards rank", min: 1, max: 5, step: 1, show: v => v === 1 ? "1st" : `Top ${v}`, note: "Peterson led with 2,097." },
       { k: "share", name: "Share of team offensive yards", min: 25, max: 50, step: 1, show: v => `More than ${v}%`, note: "Peterson 43.0% · scrimmage ÷ (net passing + rushing)" },
-      { k: "yds", name: "Scrimmage yards", min: 1500, max: 2500, step: 50, show: v => `More than ${comma(v)}`, note: "Peterson 2,314" } ] },
+      { k: "yds", name: "Scrimmage yards", min: 1500, max: 2500, step: 50, show: v => `More than ${comma(v)}`, note: "Peterson 2,314" },
+      { k: "tdTop", name: "Total TDs among non-QBs", min: 1, max: 20, step: 1, show: v => `Top ${v}`, note: "Peterson 13 TDs, 3rd · pass + rush + rec" } ] },
   ];
   groups.forEach(g => {
     box.append("div").attr("class", "name").style("margin", "10px 0 2px").style("font-weight", 600)
@@ -441,7 +442,7 @@ function drawRbTable() {
   const tbl = d3.select("#rbTable"); tbl.selectAll("*").remove();
   const t = tbl.append("table"), hr = t.append("thead").append("tr");
   [["Player", ""], ["Rush yds", "rank"], ["Seed", M.playoff ? "must make playoffs" : ""], ["Team win %", "Path A"],
-   ["Scrimmage TDs", "Path A" + (lv ? " · pace" : "")], ["Share of team yds", "AP path"], ["Scrimmage yds", "both" + (lv ? " · pace" : "")], ["Watch", ""]]
+   ["Scrimmage TDs", "Path A" + (lv ? " · pace" : "")], ["Share of team yds", "AP path"], ["Non-QB TD rank", "AP path"], ["Scrimmage yds", "both" + (lv ? " · pace" : "")], ["Watch", ""]]
     .forEach(([h, tip]) => hr.append("th").html(tip ? `${h}<span class="tip">${tip}</span>` : h));
   const body = t.append("tbody");
   const cell = (tr, ok, html) => tr.append("td").attr("class", "cell " + (ok ? "ok" : "bad")).html((ok ? "" : "✕ ") + html);
@@ -455,6 +456,7 @@ function drawRbTable() {
     cell(tr, e.a.wp, r.wp_rank ? ord(r.wp_rank) : "—");
     cell(tr, e.a.td, `${Math.round(pace(r, r.scr_td))}${lv ? ` <span class="small">${r.scr_td}</span>` : ""}`);
     cell(tr, e.b.share, r.share != null ? r.share.toFixed(1) + "%" : "—");
+    cell(tr, e.b.td, r.nonqb_td_rank ? `${ord(r.nonqb_td_rank)} <span class="small">${r.tot_td}</span>` : "—");
     cell(tr, e.a.yds || e.b.yds, `${comma(Math.round(pace(r, r.scr_yds)))}${lv ? ` <span class="small">${comma(r.scr_yds)}</span>` : ""}`);
     tr.append("td").html(e.ok ? `<span class="ok-mark">${lv ? "On pace" : "✓"} · ${pathText(e)}</span>` : '<span class="muted">—</span>');
   });
@@ -463,7 +465,7 @@ function drawRbTable() {
 function drawRbYears() {
   const tbl = d3.select("#rbYears"); tbl.selectAll("*").remove();
   const t = tbl.append("table"), hr = t.append("thead").append("tr");
-  ["Season", "Rushing leader", "Rush yds", "Seed", "Team win %", "Scrimmage TDs", "Share of team yds", "Scrimmage yds", "Watch", "MVP"]
+  ["Season", "Rushing leader", "Rush yds", "Seed", "Team win %", "Scrimmage TDs", "Share of team yds", "Non-QB TD rank", "Scrimmage yds", "Watch", "MVP"]
     .forEach(h => hr.append("th").text(h));
   const body = t.append("tbody");
   const cell = (tr, ok, txt) => tr.append("td").attr("class", "cell " + (ok ? "ok" : "bad")).text(txt);
@@ -479,6 +481,7 @@ function drawRbYears() {
     cell(tr, e.a.wp, r.wp_rank ? ord(r.wp_rank) : "—");
     cell(tr, e.a.td, Math.round(pace(r, r.scr_td)) + p);
     cell(tr, e.b.share, r.share != null ? r.share.toFixed(1) + "%" : "—");
+    cell(tr, e.b.td, r.nonqb_td_rank ? ord(r.nonqb_td_rank) : "—");
     cell(tr, e.a.yds || e.b.yds, comma(Math.round(pace(r, r.scr_yds))) + p);
     tr.append("td").html(e.ok ? `<span class="ok-mark">${live(s) ? "On pace" : "✓"} · ${pathText(e)}</span>` : '<span class="muted">—</span>');
     tr.append("td").text(live(s) ? "TBD" : mvpNames(s));

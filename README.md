@@ -77,10 +77,10 @@ Steve McNair is cut), about 2.3 candidates per season.
 **RB Watch (either path):**
 - *Path A:* 1st in rushing yards, team win % top 5, more than 25 scrimmage TDs, more than 1,900 scrimmage yards.
 - *AP path:* 1st in rushing yards, more than 40% of the team's total offensive yards (net passing + rushing),
-  more than 1,900 scrimmage yards.
+  more than 1,900 scrimmage yards, total TDs (pass + rush + rec) top 5 among non-QBs.
 
-Live season: scrimmage totals use a 17-game pace. Backtest 2002–2025: fired 4 times (Alexander 2005, Tomlinson 2006,
-Peterson 2012, Jamal Lewis 2003); all 3 RB MVPs caught.
+Live season: scrimmage totals use a 17-game pace. Backtest 2002–2025: fired 3 times (Alexander 2005, Tomlinson 2006,
+Peterson 2012), all 3 of them MVPs.
 
 **Data accuracy:** nflverse stats were checked against NFL.com for every season 2002–2025: the top 25 passers and
 rushers (1,200 player-seasons) and all 768 team records. Records and all 24 rushing leaders match exactly; nflverse
