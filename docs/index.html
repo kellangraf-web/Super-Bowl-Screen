@@ -227,6 +227,8 @@ const FMT = {
   int:  v => d3.format("d")(v),
 };
 const fmt = (key, v) => v == null ? "—" : FMT[MBYKEY[key].fmt](v);
+// Live label: "after Week 13" once every game that week is played (the Tuesday run), else "during Week 13"
+const weekLabel = (d, short) => `${d.week_done ? "after" : "during"} ${short ? "Wk" : "Week"} ${d.week}`;
 const ord = n => n + (["th","st","nd","rd"][((n % 100) - 20) % 10] || ["th","st","nd","rd"][n % 100] || "th");
 
 /* ---------- load + prepare ---------- */
@@ -262,7 +264,7 @@ d3.json("data.json").then(raw => {
   d3.select("#season").selectAll("option")
     .data(d3.range(CURRENT, d3.min(ROWS, d => d.season) - 1, -1))
     .join("option").attr("value", d => d)
-    .text(d => CHAMPS[d] ? `${d} · champ ${CHAMPS[d]}` : `${d} · in progress`);
+    .text(d => CHAMPS[d] ? `${d} · champ ${CHAMPS[d]}` : `${d} · live tracker` + (DATA.week ? " · " + weekLabel(DATA, true) : ""));
 
   buildShell();
   wireControls();
@@ -390,7 +392,8 @@ function render() {
   d3.select("#season").property("value", state.season);
   const games = d3.max(seasonRows(CURRENT), d => d.games);
   d3.select("#subtitle").text(
-    `Teams that fit the profile of every champion since 2002 · ${CURRENT} data through ${games} games`);
+    `Teams that fit the profile of every champion since 2002 · ${CURRENT} data `
+    + (DATA.week_season === CURRENT && DATA.week ? weekLabel(DATA) : `through ${games} games`));
   drawFilters();
   drawKpis();
   drawBacktest();

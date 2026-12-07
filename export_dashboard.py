@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import polars as pl
 from screen import FILTERS
+from mvp_data import latest_week   # same week rule as the MVP tab
 
 ROOT = Path(__file__).parent
 DATA = ROOT / "data"
@@ -87,8 +88,10 @@ def main():
 
     champs = pl.read_csv(DATA / "champions.csv").filter(pl.col("season") >= df["season"].min())
 
+    week_season, week, week_done = latest_week()
     out = {
         "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "week_season": week_season, "week": week, "week_done": week_done,   # live label
         "checkpoints": ["wk10", "full"],
         "metrics": [{"key": k, "label": v[0], "hib": v[1], "fmt": v[2], "group": v[3]}
                     for k, v in METRICS.items()],

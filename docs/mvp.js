@@ -43,7 +43,7 @@ d3.json("mvp.json").then(raw => {
   MV.rbs = unpack(raw.rb_cols, raw.rbs);
   const live = raw.current > raw.last_complete;      // current season still in progress?
   const seasons = d3.range(raw.current, raw.first - 1, -1);
-  const label = s => s > raw.last_complete ? `${s} · live tracker · Wk ${raw.week}`
+  const label = s => s > raw.last_complete ? `${s} · live tracker · ${weekLabel(raw, true)}`
                                            : `${s} · MVP ${(MV.mvps[s] || []).map(m => lastName(m.name)).join(" & ")}`;
   d3.select("#mvpSeason").selectAll("option").data(seasons).join("option").attr("value", d => d).text(label);
   M.season = raw.current;
@@ -155,7 +155,7 @@ function wireMvp() {
 
 function renderMvp() {
   d3.select("#mvpSeason").property("value", M.season);
-  d3.select("#subtitle").text(`${TITLES.mvp[1]} · ${MV.current} data through Week ${MV.week}`);
+  d3.select("#subtitle").text(`${TITLES.mvp[1]} · ${MV.current} data ${weekLabel(MV)}`);
   drawMvpLive(); drawRbLive();
 }
 function drawMvpLive() { drawMvpKpis(); drawMvpTable(); drawMvpChart(); drawMvpYears(); }
@@ -170,7 +170,7 @@ function drawMvpKpis() {
   const rbCaught = rbYears.filter(d => rbOnWatch(d.season).some(r => isMvp(d.season, r.player_id))).length;
   let third;
   if (M.season > MV.last_complete) {
-    third = `<div class="label">Live tracker</div><div class="value">Week ${MV.week}</div>
+    third = `<div class="label">Live tracker</div><div class="value" style="font-size:22px">${weekLabel(MV).replace(/^./, ch => ch.toUpperCase())}</div>
       <div class="note">Season-to-date ranks · current playoff seeds</div>`;
   } else {
     const winners = rows.filter(r => isMvp(M.season, r.player_id));
@@ -201,7 +201,7 @@ function drawMvpTable() {
   const rows = qbRows(M.season).map(r => ({ r, e: evalQB(r) }));
   const live = M.season > MV.last_complete;
   d3.select("#mvpTableHint").text(live
-    ? `Live, through Week ${MV.week}: season-to-date ranks; seed = current playoff seed (— = outside the playoff picture). Shaded = inside the cutoff.`
+    ? `Live, ${weekLabel(MV)}: season-to-date ranks; seed = current playoff seed (— = outside the playoff picture). Shaded = inside the cutoff.`
     : "Cells show the rank (value). Shaded = inside the cutoff; amber = passed via #1-seed leniency. Click a column to sort.");
   const sortKey = M.sort;
   rows.sort((a, b) => sortKey ? (a.r[sortKey] ?? 99) - (b.r[sortKey] ?? 99)
@@ -350,7 +350,7 @@ function drawRbKpis() {
   d3.select("#rbKpis").html(`
     <div class="card kpi"><div class="label">${live(M.season) ? "On pace in " : "On watch in "}${M.season}</div>
       <div class="value" style="font-size:${watch.length ? 22 : 28}px">${watch.length ? watch.map(r => r.player_display_name).join(", ") : "None"}</div>
-      <div class="note">${watch.length ? watch.map(r => pathText(evalRB(r))).join(", ") + " · " : ""}${live(M.season) ? `through Week ${MV.week}` : "final totals"}</div></div>
+      <div class="note">${watch.length ? watch.map(r => pathText(evalRB(r))).join(", ") + " · " : ""}${live(M.season) ? weekLabel(MV) : "final totals"}</div></div>
     <div class="card kpi"><div class="label">RB MVPs caught, ${MV.first}–${MV.last_complete}</div>
       <div class="value">${caught} / ${rbMvps}</div><div class="note">2005 Alexander · 2006 Tomlinson · 2012 Peterson</div></div>
     <div class="card kpi"><div class="label">Times the watch fired</div>
@@ -360,7 +360,7 @@ function drawRbKpis() {
 function drawRbTable() {
   const rows = rbRows(M.season), lv = live(M.season);
   d3.select("#rbTableHint").text((lv
-    ? `Live, through Week ${MV.week}: seed = current playoff seed; scrimmage cells show the 17-game pace (to-date total in gray). `
+    ? `Live, ${weekLabel(MV)}: seed = current playoff seed; scrimmage cells show the 17-game pace (to-date total in gray). `
     : "") + "Shaded = meets that path's threshold (yards: either path).");
   const tbl = d3.select("#rbTable"); tbl.selectAll("*").remove();
   const t = tbl.append("table"), hr = t.append("thead").append("tr");

@@ -41,6 +41,22 @@ MVPS = {
 }
 
 
+def latest_week(sched: pl.DataFrame | None = None) -> tuple[int, int, bool]:
+    """(season, week, complete) for the latest regular-season week with any game played.
+    complete = every game that week has a result. The weekly Tuesday run (after Monday Night
+    Football) gives e.g. (2026, 13, True) -> "after Week 13"; a mid-week run gives
+    (2026, 13, False) -> "during Week 13"."""
+    sched = nfl.load_schedules() if sched is None else sched
+    season = int(sched.filter(c("result").is_not_null())["season"].max())
+    reg = sched.filter((c("season") == season) & (c("game_type") == "REG"))
+    played = reg.filter(c("result").is_not_null())
+    if not played.height:
+        return season, 0, True
+    week = int(played["week"].max())
+    complete = bool(reg.filter(c("week") == week)["result"].is_not_null().all())
+    return season, week, complete
+
+
 def passer_rating(cmp, att, yds, td, ints):
     """Official NFL passer rating: four parts, each capped between 0 and 2.375."""
     clip = lambda e: pl.min_horizontal(pl.max_horizontal(e, pl.lit(0.0)), pl.lit(2.375))
@@ -64,9 +80,7 @@ def apply_official(ps: pl.DataFrame, path: str, cols: dict) -> pl.DataFrame:
 
 
 def main():
-    sched = nfl.load_schedules()
-    current = int(sched.filter(c("result").is_not_null())["season"].max())   # latest season with games played
-    week = int(sched.filter((c("season") == current) & (c("game_type") == "REG") & c("result").is_not_null())["week"].max())
+    current, week, week_done = latest_week()        # e.g. (2026, 13, True) on the Tuesday after Week 13
 
     # ---- team records, win % rank and playoff seed (current seed during the season) ----
     st = (pl.read_csv(STANDINGS_URL).filter(c("season").is_between(FIRST, current))
@@ -125,7 +139,7 @@ def main():
 
     out = {
         "generated": datetime.now(timezone.utc).strftime("%b %-d, %Y"),
-        "current": current, "week": week, "first": FIRST, "last_complete": max(MVPS),
+        "current": current, "week": week, "week_done": week_done, "first": FIRST, "last_complete": max(MVPS),
         "mvps": {str(s): [{"id": i, "name": names.get(i, "?")} for i in ids] for s, ids in MVPS.items()},
         "qb_cols": qbs.columns, "qbs": [[to_int(v) for v in r] for r in qbs.rows()],
         "rb_cols": rbs.columns, "rbs": [[to_int(v) for v in r] for r in rbs.rows()],
