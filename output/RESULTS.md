@@ -25,14 +25,14 @@ On the bubble (miss one filter): CHI (yards per play differential), CIN (last se
 | Filter | Must be | Worst champ | Buffer |
 |---|---|---|---|
 | Win % | top 12 | #10 (2011 NYG) | 2 |
-| Vegas rating (from point spreads) | top 16 | #13 (2011 NYG) | 3 |
-| Last season's point diff / game | top 20 | #16 (2007 NYG) | 4 |
+| Vegas rating (from point spreads) | top 15 | #13 (2011 NYG) | 2 |
+| Last season's point diff / game | top 18 | #16 (2007 NYG) | 2 |
 | Yards per play differential | top 20 | #17 (2007 NYG) | 3 |
 | Net EPA/play, opponent-adjusted | top 18 | #15 (2011 NYG) | 3 |
 
-**Backtest 2002–2025:** 24/24 champs pass. Contenders per season: avg 8.9, range 6–11.
+**Backtest 2002–2025:** 24/24 champs pass. Contenders per season: avg 8.2, range 6–11.
 
-**2026 contenders** (through 11 games — season still in progress): **BUF, SF, CHI, DET, KC, JAX, MIN, GB, LA, SEA**
+**2026 contenders** (through 13 games — season still in progress): **SF, BUF, CHI, DET, KC, MIN, JAX, GB, LA, NE**
 
-On the bubble (miss one filter): DEN (yards per play differential), CIN (last season's point diff / game), NE (win %), HOU (win %)
+On the bubble (miss one filter): DEN (yards per play differential), CIN (last season's point diff / game), PIT (vegas rating (from point spreads)), SEA (win %), HOU (win %)
 
