@@ -183,7 +183,6 @@
   <div class="seg tabs" role="tablist" aria-label="Screens">
     <button type="button" role="tab" data-tab="sb">Super Bowl</button>
     <button type="button" role="tab" data-tab="mvp">MVP</button>
-    <button type="button" role="tab" data-tab="rb">RB Watch</button>
   </div>
 
   <section id="tab-sb" role="tabpanel">
@@ -197,18 +196,11 @@
   <section id="tab-mvp" role="tabpanel" hidden>
     <div class="controls">
       <label class="inline">Season <select id="mvpSeason"></select></label>
-      <button class="btn" id="mvpReset" type="button">Reset cutoffs</button>
+      <button class="btn" id="mvpReset" type="button">Reset cutoffs + thresholds</button>
     </div>
     <div id="mvpApp" class="loading">Loading data…</div>
   </section>
 
-  <section id="tab-rb" role="tabpanel" hidden>
-    <div class="controls">
-      <label class="inline">Season <select id="rbSeason"></select></label>
-      <button class="btn" id="rbReset" type="button">Reset thresholds</button>
-    </div>
-    <div id="rbApp" class="loading">Loading data…</div>
-  </section>
 </div>
 <div class="tooltip" id="tip" role="status"></div>
 

@@ -1,29 +1,30 @@
 /* =====================================================================
-   MVP screen + RB Watch tabs (and the tab switcher for all three tabs)
+   MVP tab (QB screen + RB Watch) and the tab switcher for both tabs
    Data: mvp.json (written weekly by mvp_data.py, same run as data.json)
    Ranks are precomputed in Python; this file only applies the cutoffs.
    ===================================================================== */
 
 /* ---------- tabs ---------- */
-let TAB = "sb";                                     // "sb" | "mvp" | "rb"
+let TAB = "sb";                                     // "sb" | "mvp"
 const TITLES = {
   sb:  ["Super Bowl Contender Screen", null],      // Super Bowl subtitle is set by its own render()
-  mvp: ["MVP Screen", "QBs who fit the profile of every QB MVP since 2002"],
-  rb:  ["RB Watch", "Running backs having an MVP-type season"],
+  mvp: ["MVP Screen", "QBs and RBs who fit the profile of past MVPs"],
 };
 function setTab(tab, push = true) {
-  TAB = ["sb", "mvp", "rb"].includes(tab) ? tab : "sb";
+  const toRb = tab === "rb";                        // old #rb links open the MVP tab at the RB Watch section
+  TAB = tab === "mvp" || toRb ? "mvp" : "sb";
   d3.selectAll(".tabs button").attr("aria-pressed", function () { return this.dataset.tab === TAB; })
     .attr("aria-selected", function () { return this.dataset.tab === TAB; });
-  for (const t of ["sb", "mvp", "rb"]) document.getElementById("tab-" + t).hidden = t !== TAB;
+  for (const t of ["sb", "mvp"]) document.getElementById("tab-" + t).hidden = t !== TAB;
   d3.select("#pageTitle").text(TITLES[TAB][0]);
   document.title = TITLES[TAB][0];
   if (push) history.replaceState(null, "", TAB === "sb" ? location.pathname : "#" + TAB);   // shareable link per tab
   renderActive();
+  if (toRb && MV) document.getElementById("rbSection").scrollIntoView();
 }
 function renderActive() {
   if (TAB === "sb") { if (typeof DATA !== "undefined" && DATA) render(); }
-  else if (MV) TAB === "mvp" ? renderMvp() : renderRb();
+  else if (MV) renderMvp();
 }
 d3.selectAll(".tabs button").on("click", function () { setTab(this.dataset.tab); });
 
@@ -44,14 +45,13 @@ d3.json("mvp.json").then(raw => {
   const seasons = d3.range(raw.current, raw.first - 1, -1);
   const label = s => s > raw.last_complete ? `${s} · live tracker · Wk ${raw.week}`
                                            : `${s} · MVP ${(MV.mvps[s] || []).map(m => lastName(m.name)).join(" & ")}`;
-  for (const id of ["mvpSeason", "rbSeason"])
-    d3.select("#" + id).selectAll("option").data(seasons).join("option").attr("value", d => d).text(label);
-  M.season = R.season = raw.current;
-  buildMvpShell(); buildRbShell();
-  wireMvp(); wireRb();
+  d3.select("#mvpSeason").selectAll("option").data(seasons).join("option").attr("value", d => d).text(label);
+  M.season = raw.current;
+  buildMvpShell();
+  wireMvp();
   setTab(location.hash.slice(1), false);
 }).catch(err => {
-  for (const id of ["mvpApp", "rbApp"]) document.getElementById(id).textContent = "Couldn't load mvp.json: " + err;
+  document.getElementById("mvpApp").textContent = "Couldn't load mvp.json: " + err;
 });
 
 /* =====================================================================
@@ -103,9 +103,12 @@ function buildMvpShell() {
   app.innerHTML = `
     <div class="grid">
       <aside class="card" aria-labelledby="mfhead">
-        <h2 id="mfhead">Cutoffs</h2>
+        <h2 id="mfhead">QB cutoffs</h2>
         <p class="hint">A QB must be inside <b>every</b> cutoff. Drag to tighten or loosen; the backtest updates live.</p>
         <div id="mvpFilters"></div>
+        <h2 style="margin-top:16px">RB Watch thresholds</h2>
+        <p class="hint">A back must meet <b>all four</b>. In the live season, scrimmage totals are projected to a 17-game pace.</p>
+        <div id="rbFilters"></div>
       </aside>
       <div class="stack">
         <div class="kpis" id="mvpKpis"></div>
@@ -113,6 +116,12 @@ function buildMvpShell() {
           <h2 id="mthead">QBs this season</h2>
           <p class="hint" id="mvpTableHint"></p>
           <div class="tablewrap" id="mvpTable"></div>
+        </section>
+        <section class="card" id="rbSection" aria-labelledby="rthead">
+          <h2 id="rthead">RB Watch: top 10 rushers</h2>
+          <p class="hint" id="rbTableHint"></p>
+          <div class="kpis" id="rbKpis" style="margin-bottom:12px"></div>
+          <div class="tablewrap" id="rbTable"></div>
         </section>
         <section class="card" aria-labelledby="mbhead">
           <h2 id="mbhead">Backtest: QB candidates each season</h2>
@@ -126,8 +135,13 @@ function buildMvpShell() {
         </section>
         <section class="card" aria-labelledby="myhead">
           <h2 id="myhead">Year by year</h2>
-          <p class="hint">✅ = MVP winner · <span class="len-tag" style="margin:0">#1 seed</span> = passed via #1-seed leniency · RB Watch uses that tab's thresholds.</p>
+          <p class="hint">✅ = MVP winner · <span class="len-tag" style="margin:0">#1 seed</span> = passed via #1-seed leniency. Click a row to open that season.</p>
           <div class="tablewrap" id="mvpYears"></div>
+        </section>
+        <section class="card" aria-labelledby="ryhead">
+          <h2 id="ryhead">RB Watch, year by year: each season's rushing leader</h2>
+          <p class="hint">✅ = won MVP. Shaded = meets the threshold. Click a row to open that season.</p>
+          <div class="tablewrap" id="rbYears"></div>
         </section>
       </div>
     </div>
@@ -137,13 +151,15 @@ function buildMvpShell() {
 
 function wireMvp() {
   d3.select("#mvpSeason").on("change", function () { M.season = +this.value; renderMvp(); });
-  d3.select("#mvpReset").on("click", () => { M.cut = { ...MVP_DEFAULTS.cut }; M.len = MVP_DEFAULTS.len; renderMvp(); });
+  d3.select("#mvpReset").on("click", () => {
+    M.cut = { ...MVP_DEFAULTS.cut }; M.len = MVP_DEFAULTS.len; Object.assign(R, RB_DEFAULTS); renderMvp();
+  });
 }
 
 function renderMvp() {
   d3.select("#mvpSeason").property("value", M.season);
   d3.select("#subtitle").text(`${TITLES.mvp[1]} · ${MV.current} data through Week ${MV.week}`);
-  drawMvpFilters(); drawMvpLive();
+  drawMvpFilters(); drawRbFilters(); drawMvpLive(); drawRbLive();
 }
 function drawMvpLive() { drawMvpKpis(); drawMvpTable(); drawMvpChart(); drawMvpYears(); }
 
@@ -198,7 +214,7 @@ function drawMvpKpis() {
     const winners = rows.filter(r => isMvp(M.season, r.player_id));
     if (!winners.length) {
       third = `<div class="label">${M.season} MVP</div><div class="value" style="font-size:22px">${mvpNames(M.season)}</div>
-        <div class="note">Running back · see the RB Watch tab</div>`;
+        <div class="note">Running back · see RB Watch below</div>`;
     } else {
       // One line per winner (2003 had co-MVPs)
       const line = r => { const e = evalQB(r);
@@ -328,62 +344,30 @@ function drawMvpYears() {
 
 /* =====================================================================
    RB WATCH
-   Flags a back who is top-N in rushing yards AND over both scrimmage
-   thresholds. During the season the totals are projected to 17 games.
+   Flags a back who is top-N in rushing yards, on a top-N win % team, AND
+   over both scrimmage thresholds. During the season the scrimmage totals
+   are projected to 17 games. Shares the MVP tab's season dropdown.
    ===================================================================== */
-const RB_DEFAULTS = { rushTop: 1, td: 25, yds: 1900 };
-const R = { season: null, ...RB_DEFAULTS };
+const RB_DEFAULTS = { rushTop: 1, wp: 5, td: 25, yds: 1900 };
+const R = { ...RB_DEFAULTS };
 const rbRows = s => MV.rbs.filter(r => r.season === s);
 const live = s => s > MV.last_complete;
 // Season-end projection while a season is in progress (team games played so far)
 const pace = (r, v) => live(r.season) && r.tg ? v * 17 / r.tg : v;
 function evalRB(r) {
-  const checks = { rush: r.rush_rank <= R.rushTop, td: pace(r, r.scr_td) > R.td, yds: pace(r, r.scr_yds) > R.yds };
-  return { ok: checks.rush && checks.td && checks.yds, checks };
+  const checks = { rush: r.rush_rank <= R.rushTop, wp: r.wp_rank != null && r.wp_rank <= R.wp,
+                   td: pace(r, r.scr_td) > R.td, yds: pace(r, r.scr_yds) > R.yds };
+  return { ok: Object.values(checks).every(Boolean), checks };
 }
 const rbOnWatch = s => rbRows(s).filter(r => evalRB(r).ok);
 
-function buildRbShell() {
-  const app = document.getElementById("rbApp"); app.className = "";
-  app.innerHTML = `
-    <div class="grid">
-      <aside class="card" aria-labelledby="rfhead">
-        <h2 id="rfhead">Thresholds</h2>
-        <p class="hint">A back must meet <b>all three</b>. In the live season, scrimmage totals are projected to a 17-game pace.</p>
-        <div id="rbFilters"></div>
-      </aside>
-      <div class="stack">
-        <div class="kpis" id="rbKpis"></div>
-        <section class="card" aria-labelledby="rthead">
-          <h2 id="rthead">Top 10 rushers</h2>
-          <p class="hint" id="rbTableHint"></p>
-          <div class="tablewrap" id="rbTable"></div>
-        </section>
-        <section class="card" aria-labelledby="ryhead">
-          <h2 id="ryhead">Year by year: each season's rushing leader</h2>
-          <p class="hint">✅ = won MVP. Click a row to open that season.</p>
-          <div class="tablewrap" id="rbYears"></div>
-        </section>
-      </div>
-    </div>
-    <footer>Data: nflverse via nflreadpy; 2002–${MV.last_complete} rushing uses NFL.com's official numbers ·
-      Updated <span>${MV.generated}</span> · <a href="https://github.com/kellangraf-web/Super-Bowl-Screen">Source</a></footer>`;
-}
-function wireRb() {
-  d3.select("#rbSeason").on("change", function () { R.season = +this.value; renderRb(); });
-  d3.select("#rbReset").on("click", () => { Object.assign(R, RB_DEFAULTS); renderRb(); });
-}
-function renderRb() {
-  d3.select("#rbSeason").property("value", R.season);
-  d3.select("#subtitle").text(`${TITLES.rb[1]} · ${MV.current} data through Week ${MV.week}`);
-  drawRbFilters(); drawRbLive();
-}
-function drawRbLive() { drawRbKpis(); drawRbTable(); drawRbYears(); }
+function drawRbLive() { drawRbKpis(); drawRbTable(); drawRbYears(); drawMvpYears(); }   // year-by-year has an RB column
 
 function drawRbFilters() {
   const box = d3.select("#rbFilters"); box.selectAll("*").remove();
   const sliders = [
     { k: "rushTop", name: "Rushing yards rank", min: 1, max: 5, step: 1, show: v => v === 1 ? "1st" : `Top ${v}`, note: "All 3 RB MVPs led the league in rushing." },
+    { k: "wp", name: "Team win %", min: 1, max: 32, step: 1, show: v => `Top ${v}`, note: "Alexander 2nd · Tomlinson 1st · Peterson 9th" },
     { k: "td", name: "Scrimmage TDs", min: 10, max: 35, step: 1, show: v => `More than ${v}`, note: "Alexander 28 · Tomlinson 31 · Peterson 13" },
     { k: "yds", name: "Scrimmage yards", min: 1500, max: 2500, step: 50, show: v => `More than ${comma(v)}`, note: "Alexander 1,958 · Tomlinson 2,323 · Peterson 2,314" },
   ];
@@ -399,7 +383,7 @@ function drawRbFilters() {
 }
 
 function drawRbKpis() {
-  const watch = rbOnWatch(R.season);
+  const watch = rbOnWatch(M.season);
   let fired = 0, firedWon = 0, caught = 0, rbMvps = 0;
   for (let s = MV.first; s <= MV.last_complete; s++) {
     const w = rbOnWatch(s); fired += w.length; firedWon += w.filter(r => isMvp(s, r.player_id)).length;
@@ -408,9 +392,9 @@ function drawRbKpis() {
     }
   }
   d3.select("#rbKpis").html(`
-    <div class="card kpi"><div class="label">${live(R.season) ? "On pace in " : "On watch in "}${R.season}</div>
+    <div class="card kpi"><div class="label">${live(M.season) ? "On pace in " : "On watch in "}${M.season}</div>
       <div class="value" style="font-size:${watch.length ? 22 : 28}px">${watch.length ? watch.map(r => r.player_display_name).join(", ") : "None"}</div>
-      <div class="note">${live(R.season) ? `17-game pace, through Week ${MV.week}` : "final season totals"}</div></div>
+      <div class="note">${live(M.season) ? `17-game pace, through Week ${MV.week}` : "final season totals"}</div></div>
     <div class="card kpi"><div class="label">RB MVPs caught, ${MV.first}–${MV.last_complete}</div>
       <div class="value">${caught} / ${rbMvps}</div><div class="note">2005 Alexander · 2006 Tomlinson · 2012 Peterson</div></div>
     <div class="card kpi"><div class="label">Times the watch fired</div>
@@ -418,13 +402,13 @@ function drawRbKpis() {
 }
 
 function drawRbTable() {
-  const rows = rbRows(R.season), lv = live(R.season);
+  const rows = rbRows(M.season), lv = live(M.season);
   d3.select("#rbTableHint").text(lv
     ? `Live, through Week ${MV.week}. Scrimmage cells show the 17-game pace (season-to-date total in gray). Shaded = meets the threshold.`
     : "Shaded = meets the threshold.");
   const tbl = d3.select("#rbTable"); tbl.selectAll("*").remove();
   const t = tbl.append("table"), hr = t.append("thead").append("tr");
-  ["Player", "Rush yds", "Rush TD", "Rec yds", "Rec TD", lv ? "Scrimmage yds (pace)" : "Scrimmage yds", lv ? "Scrimmage TDs (pace)" : "Scrimmage TDs", "Watch"]
+  ["Player", "Rush yds", "Team win %", "Rush TD", "Rec yds", "Rec TD", lv ? "Scrimmage yds (pace)" : "Scrimmage yds", lv ? "Scrimmage TDs (pace)" : "Scrimmage TDs", "Watch"]
     .forEach(h => hr.append("th").text(h));
   const body = t.append("tbody");
   rows.forEach(r => {
@@ -433,6 +417,8 @@ function drawRbTable() {
     td.append("span").text(r.player_display_name); td.append("span").attr("class", "small").text(`${r.recent_team} · ${r.games} G`);
     if (isMvp(r.season, r.player_id)) td.append("span").attr("class", "mvp-tag").text("✅ MVP");
     tr.append("td").attr("class", "cell " + (e.checks.rush ? "ok" : "bad")).html(`${ord(r.rush_rank)} <span class="small">${comma(r.rushing_yards)}</span>`);
+    tr.append("td").attr("class", "cell " + (e.checks.wp ? "ok" : "bad"))
+      .html(`${e.checks.wp ? "" : "✕ "}${r.wp_rank ? ord(r.wp_rank) : "—"} <span class="small">${r.recent_team}</span>`);
     tr.append("td").text(r.rushing_tds); tr.append("td").text(comma(r.receiving_yards)); tr.append("td").text(r.receiving_tds);
     const cell = (ok, v, tot) => `${ok ? "" : "✕ "}${comma(Math.round(v))}${lv ? ` <span class="small">${comma(tot)}</span>` : ""}`;
     tr.append("td").attr("class", "cell " + (e.checks.yds ? "ok" : "bad")).html(cell(e.checks.yds, pace(r, r.scr_yds), r.scr_yds));
@@ -444,16 +430,17 @@ function drawRbTable() {
 function drawRbYears() {
   const tbl = d3.select("#rbYears"); tbl.selectAll("*").remove();
   const t = tbl.append("table"), hr = t.append("thead").append("tr");
-  ["Season", "Rushing leader", "Rush yds", "Scrimmage yds", "Scrimmage TDs", "Watch", "MVP"].forEach(h => hr.append("th").text(h));
+  ["Season", "Rushing leader", "Rush yds", "Team win %", "Scrimmage yds", "Scrimmage TDs", "Watch", "MVP"].forEach(h => hr.append("th").text(h));
   const body = t.append("tbody");
   for (let s = MV.current; s >= MV.first; s--) {
     const r = rbRows(s).find(x => x.rush_rank === 1); if (!r) continue;
     const e = evalRB(r), won = isMvp(s, r.player_id);
     const tr = body.append("tr").classed("contender", e.ok).style("cursor", "pointer")
-      .on("click", () => { R.season = s; renderRb(); scrollTo({ top: 0, behavior: "smooth" }); });
+      .on("click", () => { M.season = s; renderMvp(); document.getElementById("rbSection").scrollIntoView({ behavior: "smooth" }); });
     tr.append("td").html(live(s) ? `${s}<span class="live">LIVE</span>` : s);
     tr.append("td").attr("class", "team").html((won ? "✅ " : "") + r.player_display_name);
     tr.append("td").text(comma(r.rushing_yards));
+    tr.append("td").attr("class", "cell " + (e.checks.wp ? "ok" : "bad")).text(`${r.wp_rank ? ord(r.wp_rank) : "—"} · ${r.recent_team}`);
     tr.append("td").attr("class", "cell " + (e.checks.yds ? "ok" : "bad")).text(comma(Math.round(pace(r, r.scr_yds))) + (live(s) ? " pace" : ""));
     tr.append("td").attr("class", "cell " + (e.checks.td ? "ok" : "bad")).text(Math.round(pace(r, r.scr_td)) + (live(s) ? " pace" : ""));
     tr.append("td").html(e.ok ? `<span class="ok-mark">${live(s) ? "On pace" : "✓ Fired"}</span>` : '<span class="muted">—</span>');
