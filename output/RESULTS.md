@@ -34,5 +34,5 @@ On the bubble (miss one filter): CHI (yards per play differential), CIN (last se
 
 **2026 contenders** (through 13 games — season still in progress): **SF, BUF, CHI, DET, KC, MIN, JAX**
 
-On the bubble (miss one filter): DEN (yards per play differential), CIN (last season's point diff / game), PIT (vegas rating (from point spreads)), GB (wild card not elite enough (Path B)), LA (missed playoffs), NE (wild card not elite enough (Path B))
+On the bubble (miss one filter): DEN (yards per play differential), CIN (last season's point diff / game), PIT (vegas rating (from point spreads)), GB (wild card not elite enough (Path B)), LA (missed playoffs), NE (wild card not elite enough (Path B)), SEA (missed playoffs)
 
