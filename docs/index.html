@@ -214,8 +214,9 @@
    Everything below recomputes live from `state` whenever a control changes.
    ===================================================================== */
 
+const WC_DEFAULT_INIT = { win_pct: 10, adj_net_epa: 14 };   // overwritten by data.json's "wildcard"
 const state = { cp: "full",   // only checkpoint shown: after the regular season
-                season: null, filters: [], x: "net_epa", y: "win_pct", sort: null };
+                season: null, filters: [], wc: { ...WC_DEFAULT_INIT }, x: "net_epa", y: "win_pct", sort: null };
 let DATA, METRICS, MBYKEY, ROWS, CHAMPS, LAST_CHAMP_SEASON, CURRENT;
 
 /* ---------- formatting ---------- */
@@ -260,6 +261,7 @@ d3.json("data.json", { cache: "no-cache" }).then(raw => {
   CURRENT = d3.max(ROWS, d => d.season);
   state.season = CURRENT;
   state.filters = structuredClone(raw.defaults[state.cp]);
+  state.wc = { ...(raw.wildcard || WC_DEFAULT) };            // Path B defaults from screen.py
 
   // Season dropdown (newest first; past seasons show their champ)
   d3.select("#season").selectAll("option")
@@ -280,8 +282,14 @@ const seasonRows = (season, cp = state.cp) => ROWS.filter(d => d.season === seas
 const seedOf = d => (DATA.seeds?.[d.season] || {})[d.team] ?? null;
 // If seeds are missing (an older data.json), skip the rule rather than cutting every team
 const sbInPlayoffs = d => !DATA.seeds || seedOf(d) != null;
-const passes = d => sbInPlayoffs(d) && state.filters.every(f => d.r[f.key] <= f.top);
-const missCount = d => (sbInPlayoffs(d) ? 0 : 1) + failedFilters(d).length;
+// Two paths: A = top-4 seed; B = wild card (seed 5+) that is top N in win % AND opp-adjusted net EPA
+const WC_DEFAULT = { win_pct: 10, adj_net_epa: 14 };
+const isWildCard = d => (seedOf(d) ?? 0) >= 5;
+const wcElite = d => Object.entries(state.wc).every(([k, top]) => d.r[k] <= top);
+const pathOk = d => !DATA.seeds || seedOf(d) == null || !isWildCard(d) || wcElite(d);
+const pathOf = d => seedOf(d) == null ? "" : isWildCard(d) ? "B" : "A";
+const passes = d => sbInPlayoffs(d) && pathOk(d) && state.filters.every(f => d.r[f.key] <= f.top);
+const missCount = d => (sbInPlayoffs(d) ? 0 : 1) + (pathOk(d) ? 0 : 1) + failedFilters(d).length;
 const failedFilters = d => state.filters.filter(f => d.r[f.key] > f.top);
 
 // Backtest every completed season with the CURRENT filters
@@ -314,8 +322,12 @@ function buildShell() {
     <div class="grid">
       <aside class="card" aria-labelledby="fhead">
         <h2 id="fhead">Filters</h2>
-        <p class="hint">A team must <b>make the playoffs</b> (fixed rule) and be top&nbsp;X in <b>every</b> filter. Drag to tighten or loosen; the backtest updates live.</p>
+        <p class="hint">A team must <b>make the playoffs</b> and be top&nbsp;X in <b>every</b> filter, via
+          <b>Path A</b> (top-4 seed) or <b>Path B</b> (wild card that is also elite, below). Drag to tighten or loosen; the backtest updates live.</p>
         <div id="filters"></div>
+        <h2 style="margin-top:14px">Path B: wild cards (seeds 5–7)</h2>
+        <p class="hint">No bye and no home game, so a wild card must also be:</p>
+        <div id="wcFilters"></div>
         <div class="add">
           <select id="addSel" aria-label="Add a filter"></select>
           <button class="btn" id="addBtn" type="button">Add</button>
@@ -372,7 +384,9 @@ function buildShell() {
 
 function wireControls() {
   d3.select("#season").on("change", function () { state.season = +this.value; render(); });
-  d3.select("#resetBtn").on("click", () => { state.filters = structuredClone(DATA.defaults[state.cp]); render(); });
+  d3.select("#resetBtn").on("click", () => {
+    state.filters = structuredClone(DATA.defaults[state.cp]); state.wc = { ...(DATA.wildcard || WC_DEFAULT) }; render();
+  });
   d3.select("#xSel").on("change", function () { state.x = this.value; drawScatter(); });
   d3.select("#ySel").on("change", function () { state.y = this.value; drawScatter(); });
   d3.select("#addBtn").on("click", () => {
@@ -401,6 +415,7 @@ function render() {
     `Teams that fit the profile of every champion since 2002 · ${CURRENT} data `
     + (DATA.week_season === CURRENT && DATA.week ? weekLabel(DATA) : `through ${games} games`));
   drawFilters();
+  drawWcFilters();
   drawKpis();
   drawBacktest();
   drawScatter();
@@ -434,6 +449,31 @@ function drawFilters() {
     drawMeta(i, f, w);
   });
 }
+// Path B sliders (wild-card requirements)
+function drawWcFilters() {
+  const box = d3.select("#wcFilters"); box.selectAll("*").remove();
+  Object.keys(state.wc).forEach(k => {
+    const m = MBYKEY[k];
+    // worst rank among wild-card champions, for the buffer note
+    const wcChamps = ROWS.filter(d => d.cp === state.cp && CHAMPS[d.season] === d.team && isWildCard(d));
+    const w = wcChamps.reduce((a, d) => (!a || d.r[k] > a.r[k] ? d : a), null);
+    const div = box.append("div").attr("class", "filter");
+    const top = div.append("div").attr("class", "top");
+    top.append("span").attr("class", "name").text(m.label);
+    top.append("span").attr("class", "val").attr("id", "wc-" + k).text(`Top ${state.wc[k]}`);
+    div.append("input").attr("type", "range").attr("min", 1).attr("max", 32).attr("value", state.wc[k])
+      .attr("aria-label", "Wild-card path: " + m.label)
+      .on("input", function () {
+        state.wc[k] = +this.value; d3.select("#wc-" + k).text(`Top ${state.wc[k]}`); meta();
+        drawKpis(); drawBacktest(); drawScatter(); drawTable();
+      });
+    const mm = div.append("div").attr("class", "meta");
+    const meta = () => { if (!w) return; const buf = state.wc[k] - w.r[k];
+      mm.html(`<span>Worst wild-card champ: ${ord(w.r[k])} (${w.season} ${w.team})</span>
+               <span class="${buf < 0 ? "warn" : ""}">${buf < 0 ? "✕ cuts a champ" : "Buffer " + buf}</span>`); };
+    meta();
+  });
+}
 function drawMeta(i, f, w) {
   const buf = w ? f.top - w.rank : null;
   d3.select("#fm" + i).html(w
@@ -450,6 +490,7 @@ function drawKpis() {
   let third;
   if (champ) {
     const ok = passes(champ), why = [...(sbInPlayoffs(champ) ? [] : ["missed playoffs"]),
+                                     ...(pathOk(champ) ? [] : ["wild card not elite (Path B)"]),
                                      ...failedFilters(champ).map(f => MBYKEY[f.key].label.toLowerCase())];
     third = `<div class="label">${state.season} champion</div>
       <div class="value">${champ.team}</div>
@@ -622,7 +663,7 @@ function teamTip(d) {
   const keys = [...new Set([state.x, state.y, ...state.filters.map(f => f.key)])];
   return `<div class="t">${d.team} · ${d.season}${champ ? " · ★ champion" : ""}</div>
     <div class="row">Screen <b class="status ${ok ? "good" : "bad"}">${ok ? "✓ contender" : "✕ out"}</b></div>
-    <div class="row">Playoff seed <b>${sbInPlayoffs(d) ? "#" + seedOf(d) : "missed"}</b></div>
+    <div class="row">Playoff seed <b>${sbInPlayoffs(d) ? "#" + seedOf(d) + " · Path " + pathOf(d) + (pathOk(d) ? "" : " ✕") : "missed"}</b></div>
     ${keys.map(k => `<div class="row">${MBYKEY[k].label} <b>${fmt(k, d.v[k])} · ${ord(d.r[k])}</b></div>`).join("")}`;
 }
 
@@ -642,7 +683,7 @@ function drawTable() {
   const hr = t.append("thead").append("tr");
   hr.append("th").text("Team").classed("sorted", !sortKey).on("click", () => { state.sort = null; drawTable(); });
   hr.append("th").text("Misses");
-  hr.append("th").html(`Seed<span class="tip">must make playoffs</span>`);
+  hr.append("th").html(`Seed · path<span class="tip">A: seed 1–4 · B: elite wild card</span>`);
   cols.forEach(f => hr.append("th").classed("sorted", sortKey === f.key)
     .html(`${MBYKEY[f.key].label}<span class="tip">top ${f.top}</span>`)
     .on("click", () => { state.sort = f.key; drawTable(); }));
@@ -662,7 +703,8 @@ function drawTable() {
     const td = tr.append("td").attr("class", "team").text(d.team);
     if (d.team === champ) td.append("span").attr("class", "champ-tag").text("★ Champ");
     tr.append("td").text(ok ? "—" : missCount(d));
-    tr.append("td").attr("class", "cell " + (sbInPlayoffs(d) ? "ok" : "bad")).text(sbInPlayoffs(d) ? "#" + seedOf(d) : "✕ out");
+    tr.append("td").attr("class", "cell " + (sbInPlayoffs(d) && pathOk(d) ? "ok" : "bad"))
+      .text(!sbInPlayoffs(d) ? "✕ out" : `${pathOk(d) ? "" : "✕ "}#${seedOf(d)} · Path ${pathOf(d)}`);
     cols.forEach(f => {
       const pass = d.r[f.key] <= f.top;
       tr.append("td").attr("class", "cell " + (pass ? "ok" : "bad"))

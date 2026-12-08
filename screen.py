@@ -6,7 +6,9 @@ Rule of thumb behind each filter: "every Super Bowl champion since 2002 ranked
 top X in this stat." Each cutoff is set at least 2 spots looser than the worst
 champion, so a slightly unusual future champ still gets through.
 A contender must pass EVERY filter AND be a playoff team (final seed; current
-playoff position while the season is in progress). The cutoffs never change on
+playoff position while the season is in progress), via one of two paths:
+  Path A: a top-4 seed (at least one home playoff game)
+  Path B: a wild card (seed 5-7) that is also elite: see WILDCARD below The cutoffs never change on
 their own; edit FILTERS to change them.
 
 Run:  python screen.py
@@ -42,6 +44,11 @@ FILTERS = {
 # -----------------------------------------------------
 
 
+# Path B: a wild card must also be top N in these (rank 1 = best). If you don't get a bye
+# or a home game, you need to be good: every wild-card champ since 2002 passes this.
+WILDCARD = {"win_pct": 10, "adj_net_epa": 14}
+
+
 def load() -> pl.DataFrame:
     """All stats joined (one row per team/season/checkpoint) with ranks for each filter."""
     df = pl.read_csv(DATA / "team_stats.csv", infer_schema_length=None)
@@ -52,6 +59,7 @@ def load() -> pl.DataFrame:
     df = df.with_columns(pl.col("prev_pd").fill_null(-99.0))
     by = ["checkpoint", "season"]
     cols = {c: h for fl in FILTERS.values() for c, _, h, _ in fl}
+    cols.update({k: True for k in WILDCARD})          # Path B metrics (higher is better)
     # rank 1 = best within each season and checkpoint
     return df.with_columns([
         pl.col(c).rank("min", descending=h).over(by).cast(pl.Int32).alias(f"rk_{c}")
@@ -71,7 +79,10 @@ def screen(cp_df: pl.DataFrame, cp: str) -> pl.DataFrame:
     """Pass/fail per filter (plus the playoff requirement), number failed, and contender flag."""
     oks = [(pl.col(f"rk_{c}") <= top).alias(f"ok_{c}") for c, _, _, top in FILTERS[cp]]
     oks.append(pl.col("seed").is_not_null().alias("ok_playoff"))       # must be a playoff team
-    names = [f"ok_{c}" for c, *_ in FILTERS[cp]] + ["ok_playoff"]
+    # Path A (seed 1-4) or Path B (elite wild card). Non-playoff teams are already failed above.
+    wc_elite = pl.all_horizontal([pl.col(f"rk_{k}") <= top for k, top in WILDCARD.items()])
+    oks.append((pl.col("seed").is_null() | (pl.col("seed") <= 4) | wc_elite).fill_null(False).alias("ok_path"))
+    names = [f"ok_{c}" for c, *_ in FILTERS[cp]] + ["ok_playoff", "ok_path"]
     return cp_df.with_columns(oks).with_columns(
         pl.sum_horizontal([(~pl.col(n)).cast(pl.Int32) for n in names]).alias("fails"),
         pl.all_horizontal(names).alias("contender"),
@@ -86,7 +97,9 @@ def main():
     live = current not in champs["season"].to_list()
 
     md = [f"# Super Bowl Contender Screen — {current} season\n",
-          "Static cutoffs. A contender must be a **playoff team** and pass **every** filter. "
+          "Static cutoffs. A contender must be a **playoff team** and pass **every** filter, via "
+          f"**Path A** (top-4 seed) or **Path B** (wild card that is top {WILDCARD['win_pct']} in win % "
+          f"and top {WILDCARD['adj_net_epa']} in opponent-adjusted net EPA/play). "
           "Buffer = how many spots looser the cutoff is than the worst past champion.\n"]
 
     for cp, title in [("wk10", "After Week 10"), ("full", "After the regular season")]:
@@ -115,8 +128,10 @@ def main():
             md.append(f"**{current} contenders** (through {games} games{note}): **{', '.join(ins) or 'none'}**\n")
             bub = []
             for r in now.filter(pl.col("fails") == 1).iter_rows(named=True):
-                miss = "Missed playoffs" if not r["ok_playoff"] else next(l for c, l, *_ in FILTERS[cp] if not r[f"ok_{c}"])
-                bub.append(f"{r['team']} ({miss.lower()})")
+                miss = ("Missed playoffs" if not r["ok_playoff"]
+                        else "Wild card not elite enough (Path B)" if not r["ok_path"]
+                        else next(l for c, l, *_ in FILTERS[cp] if not r[f"ok_{c}"]))
+                bub.append(f"{r['team']} ({miss[0].lower() + miss[1:]})")
             if bub:
                 md.append("On the bubble (miss one filter): " + ", ".join(bub) + "\n")
 

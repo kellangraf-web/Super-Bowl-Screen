@@ -13,7 +13,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 import polars as pl
-from screen import FILTERS, seeds
+from screen import FILTERS, WILDCARD, seeds
 from mvp_data import latest_week   # same week rule as the MVP tab
 
 ROOT = Path(__file__).parent
@@ -99,6 +99,7 @@ def main():
         # The screen's official filters, used as the dashboard's starting point
         "defaults": {cp: [{"key": c, "top": top} for c, _, _, top in fl] for cp, fl in FILTERS.items()},
         "rows": rows,
+        "wildcard": WILDCARD,   # Path B defaults: wild cards must be top N in these
         # Playoff seed by season/team (teams missing from a season = no playoffs; live = current seed)
         "seeds": {str(s): {t: sd for t, sd in g.select("team", "seed").iter_rows()}
                   for (s,), g in seeds().filter(pl.col("seed").is_not_null()).group_by("season")},
