@@ -285,7 +285,17 @@ const sbInPlayoffs = d => !DATA.seeds || seedOf(d) != null;
 // Two paths: A = top-4 seed; B = wild card (seed 5+) that is top N in win % AND opp-adjusted net EPA
 const WC_DEFAULT = { win_pct: 10, adj_net_epa: 14 };
 const isWildCard = d => (seedOf(d) ?? 0) >= 5;
-const wcElite = d => Object.entries(state.wc).every(([k, top]) => d.r[k] <= top);
+// First-round opponent: same conference, seeded 9 - seed (5 at 4, 6 at 3, 7 at 2)
+const confOf = d => (DATA.confs?.[d.season] || {})[d.team] ?? null;
+function firstRoundOpp(d) {
+  const s = seedOf(d); if (s == null || s < 5) return null;
+  const cf = confOf(d), seeds = DATA.seeds?.[d.season] || {};
+  const team = Object.keys(seeds).find(t => seeds[t] === 9 - s && (DATA.confs?.[d.season] || {})[t] === cf);
+  return team ? ROWS.find(x => x.season === d.season && x.cp === d.cp && x.team === team) : null;
+}
+// Wild card must hold a win % at least as good as the team it would visit in round one
+const beatsHostRecord = d => { const o = firstRoundOpp(d); return !o || d.v.win_pct >= o.v.win_pct; };
+const wcElite = d => Object.entries(state.wc).every(([k, top]) => d.r[k] <= top) && beatsHostRecord(d);
 const pathOk = d => !DATA.seeds || seedOf(d) == null || !isWildCard(d) || wcElite(d);
 const pathOf = d => seedOf(d) == null ? "" : isWildCard(d) ? "B" : "A";
 const passes = d => sbInPlayoffs(d) && pathOk(d) && state.filters.every(f => d.r[f.key] <= f.top);
@@ -328,6 +338,8 @@ function buildShell() {
         <h2 style="margin-top:14px">Path B: wild cards (seeds 5–7)</h2>
         <p class="hint">No bye and no home game, so a wild card must also be:</p>
         <div id="wcFilters"></div>
+        <p class="hint" style="margin-top:6px">…and have a <b>win % at least as good as its first-round opponent</b>
+          (5 plays at 4, 6 at 3, 7 at 2). Fixed rule; all 4 wild-card champs passed it.</p>
         <div class="add">
           <select id="addSel" aria-label="Add a filter"></select>
           <button class="btn" id="addBtn" type="button">Add</button>
@@ -664,6 +676,7 @@ function teamTip(d) {
   return `<div class="t">${d.team} · ${d.season}${champ ? " · ★ champion" : ""}</div>
     <div class="row">Screen <b class="status ${ok ? "good" : "bad"}">${ok ? "✓ contender" : "✕ out"}</b></div>
     <div class="row">Playoff seed <b>${sbInPlayoffs(d) ? "#" + seedOf(d) + " · Path " + pathOf(d) + (pathOk(d) ? "" : " ✕") : "missed"}</b></div>
+    ${firstRoundOpp(d) ? `<div class="row">First round at <b>${firstRoundOpp(d).team} (${fmt("win_pct", firstRoundOpp(d).v.win_pct)} vs ${fmt("win_pct", d.v.win_pct)})</b></div>` : ""}
     ${keys.map(k => `<div class="row">${MBYKEY[k].label} <b>${fmt(k, d.v[k])} · ${ord(d.r[k])}</b></div>`).join("")}`;
 }
 

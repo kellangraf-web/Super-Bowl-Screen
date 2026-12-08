@@ -103,6 +103,9 @@ def main():
         # Playoff seed by season/team (teams missing from a season = no playoffs; live = current seed)
         "seeds": {str(s): {t: sd for t, sd in g.select("team", "seed").iter_rows()}
                   for (s,), g in seeds().filter(pl.col("seed").is_not_null()).group_by("season")},
+        # Conference of each playoff team, to find first-round matchups (5 v 4, 6 v 3, 7 v 2)
+        "confs": {str(s): {t: cf for t, cf in g.select("team", "conf").iter_rows()}
+                  for (s,), g in seeds().filter(pl.col("seed").is_not_null()).group_by("season")},
     }
     path = DOCS / "data.json"
     path.write_text(json.dumps(out, separators=(",", ":")))

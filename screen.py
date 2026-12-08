@@ -8,7 +8,8 @@ champion, so a slightly unusual future champ still gets through.
 A contender must pass EVERY filter AND be a playoff team (final seed; current
 playoff position while the season is in progress), via one of two paths:
   Path A: a top-4 seed (at least one home playoff game)
-  Path B: a wild card (seed 5-7) that is also elite: see WILDCARD below The cutoffs never change on
+  Path B: a wild card (seed 5-7) that is also elite (see WILDCARD below) AND has a
+          win % at least as good as its first-round opponent (5 plays 4, 6 plays 3, 7 plays 2) The cutoffs never change on
 their own; edit FILTERS to change them.
 
 Run:  python screen.py
@@ -72,7 +73,17 @@ def seeds() -> pl.DataFrame:
     For the season in progress this is the team's current playoff position."""
     return (pl.read_csv(STANDINGS_URL)
             .with_columns(pl.col("team").replace(OLD_CODES))
-            .select("season", "team", pl.col("seed").cast(pl.Int32)))
+            .select("season", "team", "conf", pl.col("seed").cast(pl.Int32)))
+
+
+def with_first_round(df: pl.DataFrame) -> pl.DataFrame:
+    """Add each playoff team's first-round opponent and that opponent's win % (per checkpoint).
+    The opponent is the same-conference team seeded 9 - seed (5 v 4, 6 v 3, 7 v 2)."""
+    opp = df.filter(pl.col("seed").is_not_null()).select(
+        "season", "checkpoint", "conf", pl.col("seed").alias("opp_seed"),
+        pl.col("team").alias("fr_opp"), pl.col("win_pct").alias("fr_opp_win_pct"))
+    return (df.with_columns(opp_seed=9 - pl.col("seed"))
+              .join(opp, on=["season", "checkpoint", "conf", "opp_seed"], how="left").drop("opp_seed"))
 
 
 def screen(cp_df: pl.DataFrame, cp: str) -> pl.DataFrame:
@@ -80,7 +91,8 @@ def screen(cp_df: pl.DataFrame, cp: str) -> pl.DataFrame:
     oks = [(pl.col(f"rk_{c}") <= top).alias(f"ok_{c}") for c, _, _, top in FILTERS[cp]]
     oks.append(pl.col("seed").is_not_null().alias("ok_playoff"))       # must be a playoff team
     # Path A (seed 1-4) or Path B (elite wild card). Non-playoff teams are already failed above.
-    wc_elite = pl.all_horizontal([pl.col(f"rk_{k}") <= top for k, top in WILDCARD.items()])
+    wc_elite = (pl.all_horizontal([pl.col(f"rk_{k}") <= top for k, top in WILDCARD.items()])
+                & (pl.col("win_pct") >= pl.col("fr_opp_win_pct")))    # at least as good a record as its first-round host
     oks.append((pl.col("seed").is_null() | (pl.col("seed") <= 4) | wc_elite).fill_null(False).alias("ok_path"))
     names = [f"ok_{c}" for c, *_ in FILTERS[cp]] + ["ok_playoff", "ok_path"]
     return cp_df.with_columns(oks).with_columns(
@@ -91,7 +103,7 @@ def screen(cp_df: pl.DataFrame, cp: str) -> pl.DataFrame:
 
 def main():
     OUT.mkdir(exist_ok=True)
-    df = load().join(seeds(), on=["season", "team"], how="left")
+    df = with_first_round(load().join(seeds(), on=["season", "team"], how="left"))
     current = df["season"].max()
     champs = pl.read_csv(DATA / "champions.csv").filter(pl.col("season").is_between(df["season"].min(), current))
     live = current not in champs["season"].to_list()
@@ -99,7 +111,8 @@ def main():
     md = [f"# Super Bowl Contender Screen — {current} season\n",
           "Static cutoffs. A contender must be a **playoff team** and pass **every** filter, via "
           f"**Path A** (top-4 seed) or **Path B** (wild card that is top {WILDCARD['win_pct']} in win % "
-          f"and top {WILDCARD['adj_net_epa']} in opponent-adjusted net EPA/play). "
+          f"and top {WILDCARD['adj_net_epa']} in opponent-adjusted net EPA/play, with a win % at least as good "
+          "as its first-round opponent). "
           "Buffer = how many spots looser the cutoff is than the worst past champion.\n"]
 
     for cp, title in [("wk10", "After Week 10"), ("full", "After the regular season")]:

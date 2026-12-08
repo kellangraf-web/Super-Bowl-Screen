@@ -13,7 +13,7 @@ The cutoffs are fixed and don't recalculate. It runs **after Week 10** and
 
 **Every contender must be a playoff team** (final seed; current playoff position while the season is live), plus the filters below, via one of two paths:
 - **Path A:** a top-4 seed (a bye or at least one home playoff game).
-- **Path B:** a wild card (seed 5–7) that is also top 10 in win % and top 14 in opponent-adjusted net EPA/play.
+- **Path B:** a wild card (seed 5–7) that is also top 10 in win % and top 14 in opponent-adjusted net EPA/play, with a win % at least as good as its first-round opponent (5 plays at 4, 6 at 3, 7 at 2).
 All 4 wild-card champions since 2002 (2005 PIT, 2007 NYG, 2010 GB, 2020 TB) pass Path B.
 
 **After Week 10**
