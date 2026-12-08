@@ -16,6 +16,8 @@ The cutoffs are fixed and don't recalculate. It runs **after Week 10** and
 - **Path B:** a wild card (seed 5–7) that is also top 10 in win % and top 14 in opponent-adjusted net EPA/play, with a win % at least as good as its first-round opponent (5 plays at 4, 6 at 3, 7 at 2).
 All 4 wild-card champions since 2002 (2005 PIT, 2007 NYG, 2010 GB, 2020 TB) pass Path B.
 
+**Playoff-week warning (flag, not a filter):** a seed 1–4 that is the Vegas underdog at home in the first round (nflverse closing `spread_line`) gets a ⚠ home dog tag. Since 1999, 0 of 30 such teams reached the Super Bowl. It appears once first-round lines are posted.
+
 **After Week 10**
 
 | Filter | Must be | Worst champ | Buffer |

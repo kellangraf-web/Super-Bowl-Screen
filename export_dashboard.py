@@ -12,6 +12,7 @@ Run after screen.py:  python export_dashboard.py
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+import nflreadpy as nfl
 import polars as pl
 from screen import FILTERS, WILDCARD, seeds
 from mvp_data import latest_week   # same week rule as the MVP tab
@@ -74,6 +75,21 @@ def load() -> pl.DataFrame:
     # Missing values stay null; the page ranks them last (e.g. no prior season)
 
 
+def first_round_lines() -> dict:
+    """Closing Vegas spread for every first-round (wild card) game, from each team's side:
+    positive = favored by that many points, negative = underdog. Empty until the lines are posted.
+    A HOME underdog here has never reached the Super Bowl (0 for 30 since 1999)."""
+    fix = {"OAK": "LV", "SD": "LAC", "STL": "LA"}          # old team codes -> current
+    wc = (nfl.load_schedules().filter((pl.col("game_type") == "WC") & pl.col("spread_line").is_not_null())
+          .with_columns(pl.col("home_team").replace(fix), pl.col("away_team").replace(fix)))
+    out = {}
+    for r in wc.iter_rows(named=True):
+        s = out.setdefault(str(r["season"]), {})
+        s[r["home_team"]] = {"line": r["spread_line"], "home": True, "opp": r["away_team"]}     # home view
+        s[r["away_team"]] = {"line": -r["spread_line"], "home": False, "opp": r["home_team"]}  # away view
+    return out
+
+
 def main():
     DOCS.mkdir(exist_ok=True)
     df = load().sort(["season", "checkpoint", "team"])
@@ -99,6 +115,7 @@ def main():
         # The screen's official filters, used as the dashboard's starting point
         "defaults": {cp: [{"key": c, "top": top} for c, _, _, top in fl] for cp, fl in FILTERS.items()},
         "rows": rows,
+        "fr_lines": first_round_lines(),   # first-round spreads, for the home-underdog warning
         "wildcard": WILDCARD,   # Path B defaults: wild cards must be top N in these
         # Playoff seed by season/team (teams missing from a season = no playoffs; live = current seed)
         "seeds": {str(s): {t: sd for t, sd in g.select("team", "seed").iter_rows()}

@@ -99,6 +99,7 @@
   .filter .val { font-variant-numeric: tabular-nums; color: var(--text-primary); white-space: nowrap; }
   .filter .meta { color: var(--text-secondary); font-size: 12px; display: flex; justify-content: space-between; gap: 8px; }
   .filter .meta .warn { color: var(--critical); }
+  .dogflag { color: var(--critical); font-weight: 600; }
   .x { border: 0; background: none; color: var(--text-tertiary); cursor: pointer; font-size: 16px; line-height: 1; padding: 0 2px; }
   .x:hover { color: var(--text-primary); }
   input[type=range] { width: 100%; accent-color: var(--pass); margin: 6px 0 2px; }
@@ -294,6 +295,10 @@ function firstRoundOpp(d) {
   return team ? ROWS.find(x => x.season === d.season && x.cp === d.cp && x.team === team) : null;
 }
 // Wild card must hold a win % at least as good as the team it would visit in round one
+// Home underdog in round one (Vegas closing line): 0 of 30 since 1999 reached the Super Bowl
+const frLine = d => (DATA.fr_lines?.[d.season] || {})[d.team] ?? null;
+const homeDog = d => { const l = frLine(d); return !!l && l.home && l.line < 0; };
+const lineTxt = l => l.line > 0 ? `−${l.line} fav` : `+${-l.line} dog`;
 const beatsHostRecord = d => { const o = firstRoundOpp(d); return !o || d.v.win_pct >= o.v.win_pct; };
 const wcElite = d => Object.entries(state.wc).every(([k, top]) => d.r[k] <= top) && beatsHostRecord(d);
 const pathOk = d => !DATA.seeds || seedOf(d) == null || !isWildCard(d) || wcElite(d);
@@ -340,6 +345,9 @@ function buildShell() {
         <div id="wcFilters"></div>
         <p class="hint" style="margin-top:6px">…and have a <b>win % at least as good as its first-round opponent</b>
           (5 plays at 4, 6 at 3, 7 at 2). Fixed rule; all 4 wild-card champs passed it.</p>
+        <h2 style="margin-top:14px">Playoff-week warning</h2>
+        <p class="hint"><b class="dogflag">⚠ Home dog</b> = a seed 1–4 that is the <b>Vegas underdog at home</b> in round one.
+          0 of 30 since 1999 reached the Super Bowl. Shows once first-round lines are posted; it flags, it doesn't cut.</p>
         <div class="add">
           <select id="addSel" aria-label="Add a filter"></select>
           <button class="btn" id="addBtn" type="button">Add</button>
@@ -676,6 +684,7 @@ function teamTip(d) {
   return `<div class="t">${d.team} · ${d.season}${champ ? " · ★ champion" : ""}</div>
     <div class="row">Screen <b class="status ${ok ? "good" : "bad"}">${ok ? "✓ contender" : "✕ out"}</b></div>
     <div class="row">Playoff seed <b>${sbInPlayoffs(d) ? "#" + seedOf(d) + " · Path " + pathOf(d) + (pathOk(d) ? "" : " ✕") : "missed"}</b></div>
+    ${frLine(d) ? `<div class="row">Round-1 line ${frLine(d).home ? "vs" : "at"} ${frLine(d).opp} <b class="${homeDog(d) ? "dogflag" : ""}">${lineTxt(frLine(d))}${homeDog(d) ? " · ⚠ home dog" : ""}</b></div>` : ""}
     ${firstRoundOpp(d) ? `<div class="row">First round at <b>${firstRoundOpp(d).team} (${fmt("win_pct", firstRoundOpp(d).v.win_pct)} vs ${fmt("win_pct", d.v.win_pct)})</b></div>` : ""}
     ${keys.map(k => `<div class="row">${MBYKEY[k].label} <b>${fmt(k, d.v[k])} · ${ord(d.r[k])}</b></div>`).join("")}`;
 }
@@ -717,7 +726,8 @@ function drawTable() {
     if (d.team === champ) td.append("span").attr("class", "champ-tag").text("★ Champ");
     tr.append("td").text(ok ? "—" : missCount(d));
     tr.append("td").attr("class", "cell " + (sbInPlayoffs(d) && pathOk(d) ? "ok" : "bad"))
-      .text(!sbInPlayoffs(d) ? "✕ out" : `${pathOk(d) ? "" : "✕ "}#${seedOf(d)} · Path ${pathOf(d)}`);
+      .text(!sbInPlayoffs(d) ? "✕ out" : `${pathOk(d) ? "" : "✕ "}#${seedOf(d)} · Path ${pathOf(d)}`)
+      .append("span").attr("class", "dogflag").text(homeDog(d) ? " ⚠ home dog" : "");
     cols.forEach(f => {
       const pass = d.r[f.key] <= f.top;
       tr.append("td").attr("class", "cell " + (pass ? "ok" : "bad"))
