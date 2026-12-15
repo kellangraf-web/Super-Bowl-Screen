@@ -15,9 +15,9 @@ Static cutoffs. A contender must be a **playoff team** and pass **every** filter
 
 **Backtest 2002–2025:** 24/24 champs pass. Contenders per season: avg 6.3, range 3–9.
 
-**2026 contenders** (through 10 games): **BUF, SF, DET, JAX, KC, MIN, PIT**
+**2026 contenders** (through 10 games): **BUF, SF, DET, JAX, KC, MIN**
 
-On the bubble (miss one filter): CHI (yards per play differential), CIN (last season's point diff / game), DEN (yards per play differential), NYG (last season's point diff / game), GB (wild card not elite enough (Path B)), LA (missed playoffs), SEA (missed playoffs)
+On the bubble (miss one filter): CHI (yards per play differential), CIN (last season's point diff / game), DEN (yards per play differential), PIT (wild card not elite enough (Path B)), NYG (last season's point diff / game), GB (missed playoffs), LA (missed playoffs), SEA (wild card not elite enough (Path B))
 
 
 ## After the regular season
@@ -32,7 +32,7 @@ On the bubble (miss one filter): CHI (yards per play differential), CIN (last se
 
 **Backtest 2002–2025:** 24/24 champs pass. Contenders per season: avg 6.6, range 5–9.
 
-**2026 contenders** (through 13 games — season still in progress): **SF, BUF, CHI, DET, KC, MIN, JAX**
+**2026 contenders** (through 13 games — season still in progress): **SF, BUF, CHI, DET, MIN, JAX, KC**
 
-On the bubble (miss one filter): DEN (yards per play differential), CIN (last season's point diff / game), PIT (vegas rating (from point spreads)), GB (wild card not elite enough (Path B)), LA (missed playoffs), NE (wild card not elite enough (Path B)), SEA (missed playoffs)
+On the bubble (miss one filter): DEN (yards per play differential), CIN (last season's point diff / game), SEA (wild card not elite enough (Path B))
 
