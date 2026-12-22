@@ -32,7 +32,7 @@ On the bubble (miss one filter): CHI (yards per play differential), CIN (last se
 
 **Backtest 2002–2025:** 24/24 champs pass. Contenders per season: avg 6.6, range 5–9.
 
-**2026 contenders** (through 13 games — season still in progress): **SF, BUF, CHI, DET, MIN, JAX, KC**
+**2026 contenders** (through 14 games — season still in progress): **SF, BUF, CHI, DET, JAX, MIN, KC**
 
 On the bubble (miss one filter): DEN (yards per play differential), CIN (last season's point diff / game), SEA (wild card not elite enough (Path B))
 
